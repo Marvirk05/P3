@@ -1,4 +1,4 @@
-import datetime, sqlalchemy
+import sqlalchemy
 
 from database_specification import app, db
 import database_specification as db_spec
@@ -14,5 +14,11 @@ def add_data_to_database(pos_x, pos_y, pos_z):
         with app.app_context():
             db.session.rollback()
         print(str(e).replace('\n', ' '))
+        return False
+
+    except Exception as e:
+        with app.app_context():
+            db.session.rollback()
+        print("Error: ", e)
         return False
     
