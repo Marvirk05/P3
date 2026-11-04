@@ -23,7 +23,9 @@ db = SQLAlchemy(app)
 
 class Data(db.Model):
     __tablename__ = 'data'
-    id = sql.Column(sql.Integer, primary_key=True)
+    sensor_id = sql.Column(sql.Integer, primary_key=True)
+    blade_id = sql.Column(sql.Integer)
     pos_x = sql.Column(sql.Float)
     pos_y = sql.Column(sql.Float)
     pos_z = sql.Column(sql.Float)
+
