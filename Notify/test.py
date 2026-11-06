@@ -1,27 +1,27 @@
 import smtplib
+import os
 
-# Create an SMTP object and establish a connection to the SMTP server
-smtpObj = smtplib.SMTP('smtp.example.com', 25)
+def prompt(title):
+    return input(title).strip()
 
-# Identify yourself to an ESMTP server using EHLO
-smtpObj.ehlo()
+from_addr = "aaucomtekp3@gmail.com"
+to_addrs  = prompt("To: ").split()
+print("Enter message, end with ^D (Unix) or ^Z (Windows):")
 
-# Secure the SMTP connection
-smtpObj.starttls()
+# Add the From: and To: headers at the start!
+lines = [f"From: {from_addr}", f"To: {', '.join(to_addrs)}", ""]
+while True:
+    try:
+        line = input()
+    except EOFError:
+        break
+    else:
+        lines.append(line)
 
-# Login to the server (if required)
-smtpObj.login('username', 'password')
+msg = "\r\n".join(lines)
+print("Message length is", len(msg))
 
-# Send an email
-from_address = 'your_email@example.com'
-to_address = 'recipient@example.com'
-message = """\
-Subject: Test Email
-
-This is a test email message.
-"""
-
-smtpObj.sendmail(from_address, to_address, message)
-
-# Quit the SMTP session
-smtpObj.quit()
+server = smtplib.SMTP_SSL("smtp.gmail.com", 465)
+server.login(from_addr, os.environ["GMAIL_APP_PASSWORD"])
+server.sendmail(from_addr, to_addrs, msg)
+server.quit()
