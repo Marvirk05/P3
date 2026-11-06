@@ -1,31 +1,71 @@
 from flask import Flask
 from flask_sqlalchemy import SQLAlchemy
-# from flask_restful import Resource, Api, reqparse, fields, marshal_with, abort
 import sqlalchemy as sql
-# from datetime import datetime
+
+from datetime import datetime
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
-
 INSTANCE_PATH = BASE_DIR / 'instance'
 INSTANCE_PATH.mkdir(exist_ok=True)
-
 DB_PATH = INSTANCE_PATH / "database.db"
 
-app = Flask(__name__, instance_relative_config=True)
+app = Flask(__name__)
 app.config['SQLALCHEMY_DATABASE_URI'] = f'sqlite:///{DB_PATH}'
 
 db = SQLAlchemy(app)
 
-###############################################################################################################
-########################## Defining tables(classes), their columns and relationships ##########################
-###############################################################################################################
 
-class BladeData(db.Model):
-    __tablename__ = 'blade_data'
-    sensor_id = sql.Column(sql.Integer, primary_key=True)
-    blade_id = sql.Column(sql.Integer)
-    pos_x = sql.Column(sql.Float)
-    pos_y = sql.Column(sql.Float)
-    pos_z = sql.Column(sql.Float)
+# Defining tables(classes), their columns and relationships 
 
+class Blade(db.Model):
+    __tablename__ = 'blades'
+
+    id = sql.Column(sql.Integer, primary_key=True)
+    sensors = db.relationship('Sensor', back_populates='blade')
+
+class Sensor(db.Model):
+    __tablename__ = 'sensors'
+
+    id = sql.Column(sql.Integer, primary_key=True)
+    blade_id = sql.Column(sql.Integer, sql.ForeignKey('blades.id'), nullable=False)
+    esp_id = sql.Column(sql.Integer, nullable=False)
+    blade = db.relationship('Blade', back_populates='sensors')
+
+class Measurement(db.Model):
+    __tablename__ = 'measurements'
+
+    id = sql.Column(sql.Integer, primary_key=True)
+    sensor_id = sql.Column(sql.Integer, sql.ForeignKey('sensors.id'), nullable=False, index=True)
+    timestamp = sql.Column(sql.DateTime, default=datetime.now, nullable=False, index=True)
+    accel_x = sql.Column(sql.Float)
+    accel_y = sql.Column(sql.Float)
+    accel_z = sql.Column(sql.Float)
+
+class Error(db.Model):
+    __tablename__ = 'errors'
+
+    id = sql.Column(sql.Integer, primary_key=True)
+    timestamp = sql.Column(sql.DateTime, default=datetime.now, nullable=False)
+    sensor_id = sql.Column(sql.Integer, sql.ForeignKey('sensors.id'))
+    error = sql.Column(sql.Text, nullable=False)
+    error_description = sql.Column(sql.Text)
+
+class Event(db.Model):
+    __tablename__ = 'events'
+
+    id = sql.Column(sql.Integer, primary_key=True)
+    timestamp = sql.Column(sql.DateTime, default=datetime.now, nullable=False)
+    blade_id = sql.Column(sql.Integer, sql.ForeignKey('blades.id'), nullable=False)
+    blade_status = sql.Column(sql.Text)
+
+# VIGTIGT! Hvis vi skal bruge ForeignKeys, skal vi enable PRAGMA foreign_keys
+
+# from sqlalchemy import event
+# from sqlalchemy.engine import Engine
+
+# @event.listens_for(Engine, 'connect')
+# def enable_sqlite_foreign_keys(dbapi_connection, connection_record):
+#     cursor = dbapi_connection.cursor()
+#     cursor.execute('PRAGMA foreign_keys=ON')
+#     cursor.close()
