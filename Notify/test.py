@@ -1,27 +1,34 @@
-import smtplib
 import os
+import smtplib
+from email.message import EmailMessage
 
-def prompt(title):
-    return input(title).strip()
 
-from_addr = "aaucomtekp3@gmail.com"
-to_addrs  = prompt("To: ").split()
-print("Enter message, end with ^D (Unix) or ^Z (Windows):")
+class EmailNotifier:
+    def __init__(self, to_addrs, host="smtp.gmail.com", port=465):
+        self.from_addr = "aaucomtekp3@gmail.com"
+        # Accept either one address (string) or several (list)
+        self.to_addrs = [to_addrs] if isinstance(to_addrs, str) else list(to_addrs)
+        self.password = os.environ["GMAIL_APP_PASSWORD"]
+        self.host = host
+        self.port = port
 
-# Add the From: and To: headers at the start!
-lines = [f"From: {from_addr}", f"To: {', '.join(to_addrs)}", ""]
-while True:
-    try:
-        line = input()
-    except EOFError:
-        break
-    else:
-        lines.append(line)
+    def send(self, subject, body):
+        msg = EmailMessage()
+        msg["From"] = self.from_addr
+        msg["To"] = ", ".join(self.to_addrs)
+        msg["Subject"] = subject
+        msg.set_content(body)
 
-msg = "\r\n".join(lines)
-print("Message length is", len(msg))
+        with smtplib.SMTP_SSL(self.host, self.port) as server:
+            server.login(self.from_addr, self.password)
+            server.send_message(msg)
 
-server = smtplib.SMTP_SSL("smtp.gmail.com", 465)
-server.login(from_addr, os.environ["GMAIL_APP_PASSWORD"])
-server.sendmail(from_addr, to_addrs, msg)
-server.quit()
+    def blade_warning(self, blade_nm):
+        self.send(
+            "Windtubine Inspection Required",
+            f"Windturbine blade warning! Blade: {blade_nm} requires inspection.",
+        )
+
+if __name__ == "__main__":
+    notifier = EmailNotifier("nesbitmartin9@gmail.com")
+    notifier.blade_warning(1)
