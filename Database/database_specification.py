@@ -21,8 +21,8 @@ db = SQLAlchemy(app)
 ########################## Defining tables(classes), their columns and relationships ##########################
 ###############################################################################################################
 
-class Data(db.Model):
-    __tablename__ = 'data'
+class BladeData(db.Model):
+    __tablename__ = 'blade_data'
     sensor_id = sql.Column(sql.Integer, primary_key=True)
     blade_id = sql.Column(sql.Integer)
     pos_x = sql.Column(sql.Float)
