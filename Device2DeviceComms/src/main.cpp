@@ -23,6 +23,8 @@
 #include <WiFi.h>
 #include <esp_wifi.h>
 
+#define MAX_DEVICE_CONNECTIONS 16 // max amount of devices we allow a conncetion to, note that the max with encrypted devices is 7
+
 typedef struct __attribute__((packed)) {
   uint32_t seq;
   int16_t  data1;    // 2315 = 23.15 C
@@ -30,7 +32,12 @@ typedef struct __attribute__((packed)) {
 } Payload;              // must be identical in both sketches
 
 const uint8_t CHANNEL = 1;
-uint8_t receiverMac[6] = {0x58, 0xE6, 0xC5, 0xF8, 0x9D, 0x80};
+
+uint8_t this_device_mac[6];
+const uint8_t receiverMac[MAX_DEVICE_CONNECTIONS][6] = { // must contain every mac including own
+  {0x58, 0xE6, 0xC5, 0xF8, 0x9D, 0x80},
+  {0x58, 0xe6, 0xc5, 0xf7, 0x4d, 0x20}
+};
 
 volatile bool sendDone = false, sendOk = false;
 
@@ -54,12 +61,19 @@ void setup() {
   if (esp_now_init() != ESP_OK) { Serial.println("esp_now_init failed"); while (true) delay(1000); }
   esp_now_register_send_cb(onSent);
 
+  // save this devices mac address
+  WiFi.macAddress(this_device_mac);
+  Serial.print(WiFi.macAddress());
+
   esp_now_peer_info_t peer = {};
-  memcpy(peer.peer_addr, receiverMac, 6);
   peer.channel = 0;                 // 0 = use the current channel
   peer.ifidx   = WIFI_IF_STA;
   peer.encrypt = false;
-  if (esp_now_add_peer(&peer) != ESP_OK) { Serial.println("add_peer failed"); while (true) delay(1000); }
+  for (int i = 0; i < MAX_DEVICE_CONNECTIONS; i++) {
+    if (memcmp(receiverMac[i], this_device_mac, 6)) {break;}
+    memcpy(peer.peer_addr, receiverMac[i], 6);
+    if (esp_now_add_peer(&peer) != ESP_OK) { Serial.println("add_peer failed"); while (true) delay(1000); }
+  }
 }
 
 void loop() {
@@ -67,13 +81,13 @@ void loop() {
   Payload p = { seq++, 2315, 3987 };
 
   sendDone = false;
-  esp_err_t err = esp_now_send(receiverMac, (const uint8_t *)&p, sizeof(p));
-  if (err == ESP_OK) {
-    uint32_t t0 = millis();
-    while (!sendDone && millis() - t0 < 200) delay(1);   // wait for the send callback
-    Serial.printf("#%lu %s\n", (unsigned long)p.seq, sendOk ? "acked" : "NOT acked");
-  } else {
-    Serial.printf("esp_now_send: %s\n", esp_err_to_name(err));
-  }
-  delay(1000);
+  // esp_err_t err = esp_now_send(receiverMac, (const uint8_t *)&p, sizeof(p));
+  // if (err == ESP_OK) {
+  //   uint32_t t0 = millis();
+  //   while (!sendDone && millis() - t0 < 200) delay(1);   // wait for the send callback
+  //   Serial.printf("#%lu %s\n", (unsigned long)p.seq, sendOk ? "acked" : "NOT acked");
+  // } else {
+  //   Serial.printf("esp_now_send: %s\n", esp_err_to_name(err));
+  // }
+  // delay(1000);
 }
