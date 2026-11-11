@@ -2,30 +2,42 @@
 #include <arduino.h>
 #include "D2DComms.h"
 
-DeviceToDeviceComms::DeviceToDeviceComms(const uint8_t *mac) {
-        memcpy(_this_mac, mac, 6);
-}
+const uint32_t TIMEOUT_MS = 200;
 
-bool DeviceToDeviceComms::send_to(const String& message, ESP_NOW_Serial_Class receiver) {
-    Serial.printf("sending: %s", message);
-    for(int i = 0; i < message.length(); i++) {
-        while(receiver.availableForWrite()) {
-            receiver.write(message[i]);
+volatile bool sendDone = false, sendOk = false;
+void onSent(const wifi_tx_info_t *info, esp_now_send_status_t status);
+
+////////////////////////////////////// INITIALIZATION //////////////////////////////////////
+DeviceToDeviceComms::DeviceToDeviceComms() {
+    Serial.println("Only one DeviceToDeviceComms object should exist, if this message is repeated there are multiple");
+    if (!WiFi.STA.started()) {
+        Serial.println("WiFi has not been initiated!");
+        while (true) {
+            Serial.println("WiFi has not been initiated!");
+            delay(1000);
         }
     }
-    return true;
-}
 
+    WiFi.macAddress(_this_mac);
+
+    if (esp_now_init() != ESP_OK) { Serial.println("esp_now_init failed"); while (true) delay(1000); }
+    esp_now_register_send_cb(onSent);
+}
+ 
+////////////////////////////////////// REGISTRATION //////////////////////////////////////
+/// @brief Simply returns a boolean stating whether a mac address has already been registered
+/// @param mac The mac address to be tested
+/// @return bool
 bool DeviceToDeviceComms::is_registered(uint8_t mac[6]) {
     for(int i = 0; i < _devices_connected; i++) {
         if (memcmp(mac,registered_macs[i], 6)) {
             return true;
         }
-        return false;
     }
+    return false;
 }
 
-bool DeviceToDeviceComms::register_device(uint8_t mac[6], bool freeze_on_fail = true) {
+bool DeviceToDeviceComms::register_device(uint8_t mac[6], bool freeze_on_fail) {
     esp_now_peer_info_t peer = {};
     peer.channel = 0;                 // 0 = use the current channel
     peer.ifidx   = WIFI_IF_STA;
@@ -38,9 +50,51 @@ bool DeviceToDeviceComms::register_device(uint8_t mac[6], bool freeze_on_fail = 
         if (freeze_on_fail) {
             while (true) delay(1000); 
         }
+        return false;
+    } else {
+        return true;
     }
 }
 
+////////////////////////////////////// SEND/RECEIVE //////////////////////////////////////
 bool DeviceToDeviceComms::receive_from(const int timeout, int& output_array) {
-    
+    return false;
+}
+
+/// @brief 
+/// @param p message of payload type
+/// @param receiverMac Mac address of the receiver given in an array of length 6 with `uint8_t` type bytes
+/// @return 
+bool DeviceToDeviceComms::send_to(Payload p, uint8_t* receiverMac) {
+    if (!is_registered(receiverMac)) {
+        Serial.print("Mac has not been registered before: ");
+        for(int i = 0; i < 6; i++) {
+            Serial.print(receiverMac[i]);
+            if(i != 5) {
+                Serial.print(":");
+            } else {
+                Serial.print("\n");
+            }
+        }
+        Serial.println("Automatically registering mac");
+        register_device(receiverMac, true);
+    }
+
+    sendDone = false;
+    esp_err_t err = esp_now_send(receiverMac, (const uint8_t *)&p, sizeof(p));
+    if (err == ESP_OK) {
+        uint32_t start_send_time = millis();
+        while (!sendDone && millis() - start_send_time < TIMEOUT_MS) delay(1);   // wait for the send callback
+        Serial.printf("#%lu %s\n", (unsigned long)p.seq, sendOk ? "acked" : "NOT acked");
+        return true;
+    } else {
+        Serial.printf("esp_now_send failed with error: %s\n", esp_err_to_name(err));
+        return false;
+    }
+}
+
+////////////////////////////////////// CALLBACKS //////////////////////////////////////
+void onSent(const wifi_tx_info_t *info, esp_now_send_status_t status) {
+    sendOk = (status == ESP_NOW_SEND_SUCCESS);
+    sendDone = true;
 }
