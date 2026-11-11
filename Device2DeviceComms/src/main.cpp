@@ -34,22 +34,6 @@ typedef struct __attribute__((packed)) {
 const uint8_t CHANNEL = 1;
 
 uint8_t this_device_mac[6];
-const uint8_t receiverMac[MAX_DEVICE_CONNECTIONS][6] = { // must contain every mac including own
-  {0x58, 0xE6, 0xC5, 0xF8, 0x9D, 0x80},
-  {0x58, 0xe6, 0xc5, 0xf7, 0x4d, 0x20}
-};
-
-volatile bool sendDone = false, sendOk = false;
-
-#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 5, 0)
-void onSent(const wifi_tx_info_t *info, esp_now_send_status_t status)
-#else
-void onSent(const uint8_t *mac, esp_now_send_status_t status)
-#endif
-{
-  sendOk = (status == ESP_NOW_SEND_SUCCESS);
-  sendDone = true;
-}
 
 void setup() {
   Serial.begin(115200);

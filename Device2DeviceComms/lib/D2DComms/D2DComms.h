@@ -11,6 +11,7 @@ private:
     uint8_t _devices_connected = 0;
 public:
     uint8_t registered_macs[MAX_DEVICES][6];
+    volatile bool sendDone = false, sendOk = false;
 
     // initialization function
     DeviceToDeviceComms(const uint8_t *mac);
@@ -23,9 +24,20 @@ public:
     bool receive_from(const int timeout, int& output_array);
 
     // to register a mac address and open communication
-    bool register_device(uint8_t mac[6]);
+    bool register_device(uint8_t mac[6], bool freeze_on_fail = true);
 
     // to check if a mac address is registered
-    bool registered(uint8_t mac[6], bool automatically_register);
+    bool is_registered(uint8_t mac[6]);
+
+    
+    #if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 5, 0)
+    void onSent(const wifi_tx_info_t *info, esp_now_send_status_t status)
+    #else
+    void onSent(const uint8_t *mac, esp_now_send_status_t status)
+    #endif
+    {
+    sendOk = (status == ESP_NOW_SEND_SUCCESS);
+    sendDone = true;
+    }
 };
 
