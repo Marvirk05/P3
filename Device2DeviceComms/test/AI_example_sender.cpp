@@ -1,22 +1,3 @@
-/*
-    ESP-NOW Serial Example - Unicast transmission
-    Lucas Saavedra Vaz - 2024
-    Send data between two ESP32s using the ESP-NOW protocol in one-to-one (unicast) configuration.
-    Note that different MAC addresses are used for different interfaces.
-    The devices can be in different modes (AP or Station) and still communicate using ESP-NOW.
-    The only requirement is that the devices are on the same Wi-Fi channel.
-    Set the peer MAC address according to the device that will receive the data.
-
-    Example setup:
-    - Device 1: AP mode with MAC address F6:12:FA:42:B6:E8
-                Peer MAC address set to the Station MAC address of Device 2 (F4:12:FA:40:64:4C)
-    - Device 2: Station mode with MAC address F4:12:FA:40:64:4C
-                Peer MAC address set to the AP MAC address of Device 1 (F6:12:FA:42:B6:E8)
-
-    The device running this sketch will also receive and print data from any device that has its MAC address set as the peer MAC address.
-    To properly visualize the data being sent, set the line ending in the Serial Monitor to "Both NL & CR".
-*/
-
 #include <Arduino.h>
 #include <esp_now.h>
 #include <esp_idf_version.h>
