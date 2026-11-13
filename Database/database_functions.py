@@ -1,4 +1,5 @@
-from datetime import datetime
+from datetime import datetime, timedelta
+import sqlalchemy as sql
 from sqlalchemy.exc import SQLAlchemyError
 from database_specification import Blade, Error, Event, Measurement, Sensor, db
 
@@ -41,6 +42,14 @@ def add_measurement(sensor_id: int, accel_x: float, accel_y: float, accel_z: flo
     commit()
     return measurement
 
+def add_multipe_measurements(sensor_id: int, measurements: list[dict]):
+    """Requires that each entry in 'measurements' is a dictionary with the keys 'timestamp', 'accel_x', 'accel_y', 'accel_z'
+    """
+    # Kan være den skal laves lidt om så den fungerer bedre sammen med 'add_measurement'
+    # Evt. skal den laves så den selv tilføjer timestamps
+    db.session.add_all(Measurement(sensor_id=sensor_id, **measurement) for measurement in measurements)
+    commit()
+
 def add_error(timestamp: datetime, error: str, error_description: str):
     entry = Error(
         timestamp=timestamp or datetime.now(),
@@ -63,3 +72,34 @@ def add_event(timestamp: datetime, blade_id: int, blade_status: str):
     db.session.add(entry)
     commit
     return entry
+
+def get_measurements(sensor_id: int, start: datetime | None = None, end: datetime | None = None, limit: int | None = 1000):
+    """Returns measurements in a given time interval 
+    
+    If end & start == None, timeinterval is the last hour. If end == None, picks datetime.now()
+    """
+    if end == None:
+        end = datetime.now()
+    if start == None:
+        start = end - timedelta(hours=1)
+    
+    query = (
+        sql.select(Measurement.accel_x, Measurement.accel_y, Measurement.accel_z)
+        .where(Measurement.sensor_id == sensor_id)
+        .where(Measurement.timestamp >= start)
+        .where(Measurement.timestamp < end)
+        .order_by(Measurement.timestamp)
+        .limit(limit)
+    )
+
+    return db.session.execute(query).all() # Kan tilføje .scalars() for at få hvert element for sig, og altså ikke i en tuple
+
+def get_lastest_measurement(sensor_id: int): # Timestamp giver år, måned, dag, time, min, sek, ms (skal måske laves lidt pænere)
+    query = (
+        sql.select(Measurement.timestamp, Measurement.accel_x, Measurement.accel_y, Measurement.accel_z) 
+        .where(Measurement.sensor_id == sensor_id)
+        .order_by(Measurement.timestamp.desc())
+        .limit(1)
+    )
+
+    return db.session.execute(query).first()
