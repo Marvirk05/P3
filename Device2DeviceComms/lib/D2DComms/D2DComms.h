@@ -22,7 +22,7 @@ public:
     uint8_t registered_macs[MAX_DEVICES][6];
 
     // initialization function
-    DeviceToDeviceComms();
+    bool begin();
 
     // assumes that the esp_now connection to the receiver is already established
     // if another message format is found to be more useful just use overloaded functions

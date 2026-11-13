@@ -33,7 +33,7 @@ uint8_t this_device_mac[6];
 
 void setup() {
   Serial.begin(115200);
-  delay(10000);
+  delay(1000);
   WiFi.mode(WIFI_STA);
   WiFi.setChannel(CHANNEL);
   while (!WiFi.STA.started()) delay(10);
@@ -43,8 +43,9 @@ void setup() {
   WiFi.macAddress(this_device_mac);
   Serial.print(WiFi.macAddress());
 
-  delay(10000);
+  delay(1000);
   D2DComms = DeviceToDeviceComms();
+  D2DComms.begin();
 }
 
 uint8_t receiver[6] = {0x58, 0xE6, 0xC5, 0xF7, 0x4D, 0x20};
