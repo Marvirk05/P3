@@ -1,5 +1,5 @@
 // Device to Device communication
-#include <arduino.h>
+#include <Arduino.h>
 #include "D2DComms.h"
 
 const uint32_t TIMEOUT_MS = 200;
@@ -43,7 +43,8 @@ bool DeviceToDeviceComms::is_registered(uint8_t mac[6]) {
 /// @param freeze_on_fail Whether the program should halt when an error occurs
 /// @return returns true if operation succeeded or device was already in registered mac list, returns false if an error occured.
 bool DeviceToDeviceComms::register_device(uint8_t *mac, bool freeze_on_fail) {
-    if (is_registered(mac)) {Serial.println("Trying to register already existing peer"); return true;}
+    if (is_registered(mac)) {Serial.println("Trying to register already existing peer"); return true;} // if device already exists
+    if (_devices_connected >= MAX_DEVICES) { Serial.println("Too many devices"); return false; } // if we have too many devices
     esp_now_peer_info_t peer = {};
     peer.channel = 0;                 // 0 = use the current channel
     peer.ifidx   = WIFI_IF_STA;
@@ -83,16 +84,16 @@ bool DeviceToDeviceComms::send_to(Payload p, uint8_t* receiverMac) {
 
     // the actual sending
     sendDone = false;
+    sendOk = false;
     esp_err_t err = esp_now_send(receiverMac, (const uint8_t *)&p, sizeof(p));
     if (err == ESP_OK) {
         uint32_t start_send_time = millis();
         while (!sendDone && millis() - start_send_time < TIMEOUT_MS) delay(1);   // wait for the send callback
         Serial.printf("#%lu %s\n", (unsigned long)p.seq, sendOk ? "acked" : "NOT acked");
-        return true;
     } else {
         Serial.printf("esp_now_send failed with error: %s\n", esp_err_to_name(err));
-        return false;
     }
+    return sendDone && sendOk; // returns whether the send operation succeeded
 }
 
 ////////////////////////////////////// CALLBACKS //////////////////////////////////////
