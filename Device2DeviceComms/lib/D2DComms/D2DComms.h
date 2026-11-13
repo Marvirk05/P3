@@ -10,6 +10,13 @@ typedef struct __attribute__((packed)) {
   uint16_t data2;
 } Payload;           // must be identical in sender and receiver
 
+/////// Data stracture of packet received ///////
+struct RxItem { 
+    uint8_t src_mac[6]; 
+    int8_t rssi; 
+    Payload data; 
+};
+
 /////// Sendint object ///////
 #define MAX_DEVICES 16 // max devices we allow
 
@@ -26,15 +33,17 @@ public:
 
     // assumes that the esp_now connection to the receiver is already established
     // if another message format is found to be more useful just use overloaded functions
-    bool send_to(Payload p, uint8_t* receiverMac);
+    bool send_to(Payload p, const uint8_t* receiverMac);
 
     // Outputs to output array
     bool receive_from(const int timeout, int& output_array);
 
     // to register a mac address and open communication
-    bool register_device(uint8_t mac[6], bool freeze_on_fail = true);
+    bool register_device(const uint8_t mac[6], bool freeze_on_fail = true);
 
     // to check if a mac address is registered
-    bool is_registered(uint8_t mac[6]);
+    bool is_registered(const uint8_t mac[6]);
+
+    uint8_t get_amount_devices_connect();
 };
 
