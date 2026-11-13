@@ -21,7 +21,7 @@ void setup() {
 
   // save this devices mac address
   WiFi.macAddress(this_device_mac);
-  Serial.println(WiFi.macAddress());
+  Serial.println("This devices mac: " + WiFi.macAddress());
 
   delay(1000);
   D2DComms = DeviceToDeviceComms();
@@ -34,11 +34,21 @@ const uint8_t receivers[][6] = { // <-------------------------------------------
 };
 constexpr size_t NUM_RECEIVERS = sizeof(receivers) / sizeof(receivers[0]); // computes the amount of mac addresses defined at compilation time (if i understand it correctly)
 
+RxItem received_payload;
 void loop() {
   static uint32_t seq = 0;
-  Payload p = { seq++, 2315, 3987 };
+  Payload p = { seq++, 6, 7 };
+  
 
-  for(int i = 0; i < NUM_RECEIVERS; i++)
-    D2DComms.send_to(p, receivers[i]);
+  for(int i = 0; i < NUM_RECEIVERS; i++) {
+    if (memcmp(receivers[i],this_device_mac,6) == 0) {
+      while(D2DComms.has_message()){
+        D2DComms.recv(100, &received_payload);
+      }
+    } else {
+      delay(50);
+      D2DComms.send_to(p, receivers[i]);
+    }
+  }
   delay(1000);
 }

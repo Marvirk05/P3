@@ -36,7 +36,7 @@ public:
     bool send_to(Payload p, const uint8_t* receiverMac);
 
     // Outputs to output array
-    bool receive_from(const int timeout, int& output_array);
+    void recv(const int timeout, RxItem* output_item);
 
     // to register a mac address and open communication
     bool register_device(const uint8_t mac[6], bool freeze_on_fail = true);
@@ -45,5 +45,9 @@ public:
     bool is_registered(const uint8_t mac[6]);
 
     uint8_t get_amount_devices_connect();
+
+    uint8_t messages_waiting();
+
+    bool has_message();
 };
 

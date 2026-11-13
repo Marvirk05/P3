@@ -27,7 +27,7 @@ bool DeviceToDeviceComms::begin() {
     esp_now_register_send_cb(onSent);
     esp_now_register_recv_cb(onRecv);
 
-    rxQueue = xQueueCreate(16, sizeof(RxItem));
+    rxQueue = xQueueCreate(16000, sizeof(RxItem));
 
     return true;
 }
@@ -73,8 +73,17 @@ bool DeviceToDeviceComms::register_device(const uint8_t *mac, bool freeze_on_fai
 }
 
 //////////////////////////////////////////////////////////////////////////// SEND/RECEIVE ////////////////////////////////////////////////////////////////////////////
-bool DeviceToDeviceComms::receive_from(const int timeout, int& output_array) {
-    return false;
+
+/// @brief 
+/// @param timeout 
+/// @param output_array A reference to the array which gets the payload
+void DeviceToDeviceComms::recv(const int timeout, RxItem* output_item) {
+    RxItem it;
+    if (xQueueReceive(rxQueue, &it, pdMS_TO_TICKS(timeout)) == pdTRUE) {
+        print_mac(it.src_mac, false);
+        Serial.printf(" - received: seq=%lu data1=%u data2=%u rssi=%d dBm\n", (unsigned long)it.data.seq, it.data.data1, it.data.data2, it.rssi);
+    }
+    memcpy(output_item,&it, sizeof(RxItem));
 }
 
 /// @param p message of payload type
@@ -119,13 +128,20 @@ void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len) {
   memcpy(item.src_mac, info->src_addr, 6);
   item.rssi = info->rx_ctrl->rssi;
   memcpy(&item.data, data, sizeof(Payload));
-  Serial.printf("Received: seq=%lu d1=%u d2=%u\n", (unsigned long)data[0], data[1], data[2]); // will not work if payload size is changed
   xQueueSend(rxQueue, &item, 0);
 }
 
 //////////////////////////////////////////////////////////////////////////// Extra function ////////////////////////////////////////////////////////////////////////////
 uint8_t DeviceToDeviceComms::get_amount_devices_connect() {
     return _devices_connected;
+}
+
+uint8_t DeviceToDeviceComms::messages_waiting() {
+    return uxQueueMessagesWaiting(rxQueue);
+}
+
+bool DeviceToDeviceComms::has_message() {
+    return uxQueueMessagesWaiting(rxQueue) > 0;
 }
 
 void print_mac(const uint8_t *mac, bool line_end) {
