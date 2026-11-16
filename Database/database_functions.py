@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta
 import sqlalchemy as sql
 from sqlalchemy.exc import SQLAlchemyError
-from database_specification import Blade, Error, Event, Measurement, Sensor, db
+from database_specification import BatteryPercentage, Blade, Error, Event, Measurement, Sensor, db
 
 def commit():
     try:
@@ -49,6 +49,18 @@ def add_multipe_measurements(sensor_id: int, measurements: list[dict]):
     # Evt. skal den laves så den selv tilføjer timestamps
     db.session.add_all(Measurement(sensor_id=sensor_id, **measurement) for measurement in measurements)
     commit()
+
+def add_battery_reading(sensor_id: int, percent: float, voltage: float, timestamp: datetime | None = None):
+    reading = BatteryPercentage(
+        timestamp=timestamp or datetime.now(),
+        sensor_id=sensor_id,
+        percent=percent,
+        voltage=voltage
+    )
+
+    db.session.add(reading)
+    commit()
+    return reading
 
 def add_error(timestamp: datetime, error: str, error_description: str):
     entry = Error(
@@ -103,3 +115,23 @@ def get_lastest_measurement(sensor_id: int): # Timestamp giver år, måned, dag,
     )
 
     return db.session.execute(query).first()
+
+def get_latest_battery(sensor_id: int):
+    query = (
+        sql.select(BatteryPercentage.timestamp, BatteryPercentage.battery)
+        .where(BatteryPercentage.sensor_id == sensor_id)
+        .order_by(BatteryPercentage.timestamp.desc())
+        .limit(1)
+    )
+
+    return db.session.execute(query).first()
+
+def find_low_battery(threshold): # Ikke færdig endnu. Mangler at den kun skal tage de nyeste målinger, og skrive dem ud 1 gang for hver der er indenfor threshold
+    """Returns sensor_id, battery percentage, and a timestamp of devices with battery percentage lower than or equal to the given threshold.
+    """
+    query = (
+        sql.select(BatteryPercentage.timestamp, BatteryPercentage.sensor_id, BatteryPercentage.battery)
+        .where(BatteryPercentage.battery <= threshold)
+    )
+
+    return db.session.execute(query).all()

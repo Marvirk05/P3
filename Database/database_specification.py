@@ -42,6 +42,15 @@ class Measurement(db.Model):
     accel_y = sql.Column(sql.Float)
     accel_z = sql.Column(sql.Float)
 
+class BatteryPercentage(db.Model):
+    __tablename__ = 'battery'
+
+    id = sql.Column(sql.Integer, primary_key=True)
+    sensor_id = sql.Column(sql.Integer, sql.ForeignKey('sensors.id'), nullable=False, index=True)
+    timestamp = sql.Column(sql.DateTime, default=datetime.now, nullable=False)
+    battery = sql.Column(sql.Float, nullable=False)
+    # voltage = sql.Column(sql.Float)
+
 class Error(db.Model):
     __tablename__ = 'errors'
 
