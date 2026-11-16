@@ -79,6 +79,10 @@ bool DeviceToDeviceComms::send_to(const Payload& p, const uint8_t* receiverMac) 
     return send_to(&p, 1, receiverMac);
 }
 
+bool DeviceToDeviceComms::send_to(std::initializer_list<Payload> list, const uint8_t* mac) {
+    return send_to(list.begin(), list.size(), mac);
+}
+
 bool DeviceToDeviceComms::send_to(const Payload* payloads, const size_t count, const uint8_t* receiverMac) {
     if(count == 0) {return true;} // lets say nothing went wrong
     // checking if device is self

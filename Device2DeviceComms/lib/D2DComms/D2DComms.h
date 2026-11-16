@@ -2,22 +2,33 @@
 #include "ESP32_NOW_Serial.h"
 #include "MacAddress.h"
 #include <WiFi.h>
+#include <initializer_list>
+#include <stdint.h>
 
-/////// Data stracture of packet sent ///////
+/////// Packet and data structures///////
 typedef struct __attribute__((packed)) {
-  uint32_t seq;
-  uint16_t  data1;
-  uint16_t data2;
-} Payload;           // must be identical in sender and receiver
+  unsigned long time; // either milis or micros depending on required resolution
+  int16_t  acceleration[3];
+  uint8_t battery_percent;
+} Measurement;
+
+static constexpr size_t HEADER_BYTES = 11;
+typedef struct __attribute__((packed)) {
+    unsigned long milis;
+    uint8_t original_src[6];
+    uint8_t measurement_count;
+    Measurement measurements[];
+} Packet;
+
+static constexpr size_t MAX_MEASUREMENTS_PER_PACKET = (ESP_NOW_MAX_DATA_LEN - HEADER_BYTES) / sizeof(Measurement); // automatically calculates the amount of payloads each packet can handle
 
 /////// Data stracture of packet received ///////
 struct RxItem { 
     uint8_t src_mac[6]; 
     int8_t rssi; 
-    Payload data; 
+    Packet data; 
 };
 
-static constexpr size_t MAX_PAYLOADS_PER_PACKET = ESP_NOW_MAX_DATA_LEN / sizeof(Payload); // 250 / 8 = 31
 
 
 /////// Sendint object ///////
@@ -37,12 +48,13 @@ public:
     /// @param p message of payload type
     /// @param receiverMac Mac address of the receiver given in an array of length 6 with `uint8_t` type bytes
     /// @return true if the receiving end PHY acked, false if error occured and operation failed.
-    bool send_to(const Payload& p, const uint8_t* receiverMac);
+    bool send_to(const Packet& p, const uint8_t* receiverMac);
+
     /// @param p Pointer to first payload in array
     /// @param count Amount of paylaods to send
     /// @param receiverMac The mac address of the device we are sending to.
     /// @return true if the receiving end PHY acked, false if error occured and operation failed.
-    bool send_to(const Payload* p, const size_t count, const uint8_t* receiverMac);
+    bool send_to(const Packet* p, const size_t count, const uint8_t* receiverMac);
 
     /// @brief Absolutely no fail-safes are in-place for this function so be careful when using.
     /// @param data The start of the array of data to be sent
@@ -50,6 +62,9 @@ public:
     /// @param mac The mac address to send to
     /// @return true if the receiving end PHY acked, false if error occured and operation failed.
     bool send_raw(const uint8_t* data, size_t len, const uint8_t* mac);
+
+    // convenience function allows inserting lists of payloads directly
+    bool send_to(std::initializer_list<Packet> payloads, const uint8_t* receiverMac);
 
     /// @brief 
     /// @param timeout Time in miliseconds to wait for packets
