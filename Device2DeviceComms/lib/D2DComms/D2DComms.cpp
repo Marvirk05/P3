@@ -33,9 +33,6 @@ bool DeviceToDeviceComms::begin() {
 }
  
 //////////////////////////////////////////////////////////////////////////// REGISTRATION ////////////////////////////////////////////////////////////////////////////
-/// @brief Simply returns a boolean stating whether a mac address has already been registered
-/// @param mac The mac address to be tested
-/// @return bool
 bool DeviceToDeviceComms::is_registered(const uint8_t mac[6]) {
     for(int i = 0; i < _devices_connected; i++) {
         if (memcmp(mac,registered_macs[i], 6) == 0) {
@@ -45,10 +42,6 @@ bool DeviceToDeviceComms::is_registered(const uint8_t mac[6]) {
     return false;
 }
 
-/// @brief Simply adds the device to the communication list
-/// @param mac The mac address of the device to register
-/// @param freeze_on_fail Whether the program should halt when an error occurs
-/// @return returns true if operation succeeded or device was already in registered mac list, returns false if an error occured.
 bool DeviceToDeviceComms::register_device(const uint8_t *mac, bool freeze_on_fail) {
     if (is_registered(mac)) {Serial.print("Trying to register already existing peer: "); print_mac(mac); return true;} // if device already exists (lets pretend nothing went wrong and return true)
     if (_devices_connected >= MAX_DEVICES) { Serial.print("Too many devices, failed to register: "); print_mac(mac); return false; } // if we have too many devices
@@ -73,10 +66,6 @@ bool DeviceToDeviceComms::register_device(const uint8_t *mac, bool freeze_on_fai
 }
 
 //////////////////////////////////////////////////////////////////////////// SEND/RECEIVE ////////////////////////////////////////////////////////////////////////////
-
-/// @brief 
-/// @param timeout 
-/// @param output_array A reference to the array which gets the payload
 void DeviceToDeviceComms::recv(const int timeout, RxItem* output_item) {
     RxItem it;
     if (xQueueReceive(rxQueue, &it, pdMS_TO_TICKS(timeout)) == pdTRUE) {
@@ -86,14 +75,16 @@ void DeviceToDeviceComms::recv(const int timeout, RxItem* output_item) {
     memcpy(output_item,&it, sizeof(RxItem));
 }
 
-/// @param p message of payload type
-/// @param receiverMac Mac address of the receiver given in an array of length 6 with `uint8_t` type bytes
-/// @return true if no error occured, false if error occured and operation failed.
-bool DeviceToDeviceComms::send_to(Payload p, const uint8_t* receiverMac) {
+bool DeviceToDeviceComms::send_to(const Payload& p, const uint8_t* receiverMac) {
+    return send_to(&p, 1, receiverMac);
+}
+
+bool DeviceToDeviceComms::send_to(const Payload* payloads, const size_t count, const uint8_t* receiverMac) {
+    if(count == 0) {return true;} // lets say nothing went wrong
     // checking if device is self
     if(memcmp(receiverMac, _this_mac,6) == 0 ) {// if we are trying to send to self
         Serial.println("Warning: Attempted to send message to self, cancelled operation.");
-        return true; // lets pretend nothing went wrong
+        return true; // lets say nothing went wrong
     }
     // checking if device is registered
     if (!is_registered(receiverMac)) {
@@ -102,18 +93,30 @@ bool DeviceToDeviceComms::send_to(Payload p, const uint8_t* receiverMac) {
         Serial.println("Automatically registering mac and proceeding");
         register_device(receiverMac, true);
     }
+
     // the actual sending
+    // divide data into packets with a maximum amount of payloads per packet specified by MAX_PAYLOADS_PER_PACKET
+    for (size_t offset = 0; offset < count; offset += MAX_PAYLOADS_PER_PACKET) {
+        size_t packets_sent_this_frame = min(count - offset, MAX_PAYLOADS_PER_PACKET); // n is the 
+        if (!send_raw((const uint8_t*)(payloads + offset), packets_sent_this_frame * sizeof(Payload), receiverMac)) {
+            return false; // stop at first failure and return false
+        }
+    }
+    return true; // all packets were sent successfully
+}
+
+bool DeviceToDeviceComms::send_raw(const uint8_t* data, size_t len, const uint8_t* mac) {
     sendDone = false;
     sendOk = false;
-    esp_err_t err = esp_now_send(receiverMac, (const uint8_t *)&p, sizeof(p));
-    if (err == ESP_OK) {
-        uint32_t start_send_time = millis();
-        while (!sendDone && millis() - start_send_time < TIMEOUT_MS) delay(1);   // wait for the send callback
-        Serial.printf("#%lu %s\n", (unsigned long)p.seq, sendOk ? "acked" : "NOT acked");
-    } else {
+    esp_err_t err = esp_now_send(mac, data, len);
+    if (err != ESP_OK) {
         Serial.printf("esp_now_send failed with error: %s\n", esp_err_to_name(err));
+        return false;
     }
-    return sendDone && sendOk; // returns whether the send operation succeeded
+    uint32_t start = millis();
+    while (!sendDone && millis() - start < TIMEOUT_MS) delay(1);
+    Serial.printf("%i Bytes %s\n", len, sendOk ? "acked" : "NOT acked");
+    return sendDone && sendOk;
 }
 
 //////////////////////////////////////////////////////////////////////////// CALLBACKS ////////////////////////////////////////////////////////////////////////////

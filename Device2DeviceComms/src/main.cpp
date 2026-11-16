@@ -38,11 +38,12 @@ constexpr size_t NUM_RECEIVERS = sizeof(receivers) / sizeof(receivers[0]); // co
 RxItem received_payload;
 void loop() {
   static uint32_t seq = 0;
-  Payload p = { seq++, 6, 7 };
+  Payload p = { seq++, 6, 7};
   
 
   for(int i = 0; i < NUM_RECEIVERS; i++) {
     if (memcmp(receivers[i],this_device_mac,6) == 0) {
+      delay(2000);
       while(D2DComms.has_message()){
         D2DComms.recv(100, &received_payload);
       }
