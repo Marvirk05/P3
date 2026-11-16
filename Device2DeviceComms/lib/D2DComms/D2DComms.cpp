@@ -185,7 +185,7 @@ void print_mac(const uint8_t *mac, bool line_end) {
 }
 
 void print_measurement(Measurement &p) {
-    Serial.printf("time: %-10llu, acceleration: {x: %2li, y: %2li, z: %2li}, battery_percent: %u", p.time, p.acceleration[0], p.acceleration[1], p.acceleration[2], p.battery_percent, p.battery_percent);
+    Serial.printf("(time: %10lu, acceleration: {x: %2i, y: %2i, z: %2i}, battery_percent: %2u)", p.time, p.acceleration[0], p.acceleration[1], p.acceleration[2], p.battery_percent);
 }
 
 void print_packet(Packet &p) {
@@ -194,7 +194,7 @@ void print_packet(Packet &p) {
         p.header.measurement_count
     );
     for(int i = 0; i < p.header.measurement_count; i++) {
-        Serial.print("\n\t");
+        Serial.print("\n\t\t");
         print_measurement(p.measurements[i]);
     }
     Serial.print('\n');

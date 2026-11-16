@@ -38,9 +38,9 @@ constexpr size_t NUM_RECEIVERS = sizeof(receivers) / sizeof(receivers[0]); // co
 RxItem received_payload;
 void loop() {
   Measurement p[3] = {
-    {1, {5,3,6}, 20},
-    {2, {5,4,6}, 19},
-    {3, {3,4,6}, 18}
+    {micros(), {5,3,6}, 20},
+    {micros(), {5,4,6}, 19},
+    {micros(), {3,4,6}, 18}
   };
   
 
