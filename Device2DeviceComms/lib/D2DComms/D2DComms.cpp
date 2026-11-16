@@ -9,6 +9,8 @@ void onSent(const wifi_tx_info_t *info, esp_now_send_status_t status);
 void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len);
 QueueHandle_t rxQueue;
 void print_mac(const uint8_t *mac, bool line_end = true);
+void print_packet(Packet &p);
+void print_measurement(Measurement &p);
 
 //////////////////////////////////////////////////////////////////////////// INITIALIZATION ////////////////////////////////////////////////////////////////////////////
 bool DeviceToDeviceComms::begin() {
@@ -27,7 +29,7 @@ bool DeviceToDeviceComms::begin() {
     esp_now_register_send_cb(onSent);
     esp_now_register_recv_cb(onRecv);
 
-    rxQueue = xQueueCreate(16000, sizeof(RxItem));
+    rxQueue = xQueueCreate(1000, sizeof(RxItem));
 
     return true;
 }
@@ -49,7 +51,6 @@ bool DeviceToDeviceComms::register_device(const uint8_t *mac, bool freeze_on_fai
     peer.channel = 0;                 // 0 = use the current channel
     peer.ifidx   = WIFI_IF_STA;
     peer.encrypt = false;
-    memcpy(registered_macs[_devices_connected], mac, 6);
     memcpy(peer.peer_addr, mac, 6);
     esp_err_t error_code = esp_now_add_peer(&peer);
     if (error_code != ESP_OK) { 
@@ -60,30 +61,36 @@ bool DeviceToDeviceComms::register_device(const uint8_t *mac, bool freeze_on_fai
         }
         return false;
     } else {
+        memcpy(registered_macs[_devices_connected], mac, 6);
         _devices_connected += 1;
         return true;
     }
 }
 
 //////////////////////////////////////////////////////////////////////////// SEND/RECEIVE ////////////////////////////////////////////////////////////////////////////
-void DeviceToDeviceComms::recv(const int timeout, RxItem* output_item) {
+bool DeviceToDeviceComms::recv(const int timeout, RxItem* output_item) {
     RxItem it;
     if (xQueueReceive(rxQueue, &it, pdMS_TO_TICKS(timeout)) == pdTRUE) {
-        print_mac(it.src_mac, false);
-        Serial.printf(" - received: seq=%lu data1=%u data2=%u rssi=%d dBm\n", (unsigned long)it.data.seq, it.data.data1, it.data.data2, it.rssi);
+        print_mac(it.src_mac, true);
+        print_packet(it.data);
+        memcpy(output_item,&it, sizeof(RxItem));
+        return true;
+    } else {
+        memset(output_item, 0, sizeof(RxItem)); // zero out memory if failed to retrieve data
+        return false;
     }
-    memcpy(output_item,&it, sizeof(RxItem));
 }
 
-bool DeviceToDeviceComms::send_to(const Payload& p, const uint8_t* receiverMac) {
+bool DeviceToDeviceComms::send_to(const Measurement& p, const uint8_t* receiverMac) {
     return send_to(&p, 1, receiverMac);
 }
 
-bool DeviceToDeviceComms::send_to(std::initializer_list<Payload> list, const uint8_t* mac) {
+bool DeviceToDeviceComms::send_to(std::initializer_list<Measurement> list, const uint8_t* mac) {
     return send_to(list.begin(), list.size(), mac);
 }
 
-bool DeviceToDeviceComms::send_to(const Payload* payloads, const size_t count, const uint8_t* receiverMac) {
+// the main one that should be used <-------------------------------------------------------------------------------------------------------------------
+bool DeviceToDeviceComms::send_to(const Measurement* payloads, const size_t count, const uint8_t* receiverMac) {
     if(count == 0) {return true;} // lets say nothing went wrong
     // checking if device is self
     if(memcmp(receiverMac, _this_mac,6) == 0 ) {// if we are trying to send to self
@@ -100,9 +107,17 @@ bool DeviceToDeviceComms::send_to(const Payload* payloads, const size_t count, c
 
     // the actual sending
     // divide data into packets with a maximum amount of payloads per packet specified by MAX_PAYLOADS_PER_PACKET
-    for (size_t offset = 0; offset < count; offset += MAX_PAYLOADS_PER_PACKET) {
-        size_t packets_sent_this_frame = min(count - offset, MAX_PAYLOADS_PER_PACKET); // n is the 
-        if (!send_raw((const uint8_t*)(payloads + offset), packets_sent_this_frame * sizeof(Payload), receiverMac)) {
+    for (size_t offset = 0; offset < count; offset += MAX_MEASUREMENTS_PER_PACKET) {
+        size_t measurements_sent_this_frame = min(count - offset, MAX_MEASUREMENTS_PER_PACKET);
+
+        // packet construction
+        Packet packet;
+        memcpy(packet.header.original_src,_this_mac,6);
+        packet.header.measurement_count = measurements_sent_this_frame;
+        memcpy(packet.measurements, payloads+offset, measurements_sent_this_frame * sizeof(Measurement));
+
+        // sending packet
+        if (!send_raw((const uint8_t *)&packet, measurements_sent_this_frame * sizeof(Measurement) + HEADER_BYTES, receiverMac)) {
             return false; // stop at first failure and return false
         }
     }
@@ -130,12 +145,17 @@ void onSent(const wifi_tx_info_t *info, esp_now_send_status_t status) {
 }
 
 void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len) {
-  if (len != sizeof(Payload)) {Serial.printf("Payload received is of invalid size: %i", sizeof(Payload)); return;}
-  RxItem item;
-  memcpy(item.src_mac, info->src_addr, 6);
-  item.rssi = info->rx_ctrl->rssi;
-  memcpy(&item.data, data, sizeof(Payload));
-  xQueueSend(rxQueue, &item, 0);
+    if ((len-HEADER_BYTES)%sizeof(Measurement) != 0) {
+        Serial.print("Payload received is of unknown format: ");
+        for(int i = 0; i < len; i++) {Serial.print(data[i]);} 
+        Serial.print('\n');
+        return;
+    }
+    RxItem item;
+    memcpy(item.src_mac, info->src_addr, 6);
+    item.rssi = info->rx_ctrl->rssi;
+    memcpy(&item.data, data, ((Packet*)data)->header.measurement_count*sizeof(Measurement)+HEADER_BYTES);
+    xQueueSend(rxQueue, &item, 0);
 }
 
 //////////////////////////////////////////////////////////////////////////// Extra function ////////////////////////////////////////////////////////////////////////////
@@ -162,4 +182,20 @@ void print_mac(const uint8_t *mac, bool line_end) {
             }
         }
     }
+}
+
+void print_measurement(Measurement &p) {
+    Serial.printf("time: %-10llu, acceleration: {x: %2li, y: %2li, z: %2li}, battery_percent: %u", p.time, p.acceleration[0], p.acceleration[1], p.acceleration[2], p.battery_percent, p.battery_percent);
+}
+
+void print_packet(Packet &p) {
+    Serial.printf("orig_src=%02X:%02X:%02X:%02X:%02X:%02X\nmeasurement_count=%u\nMeasurements:", 
+        p.header.original_src[0],p.header.original_src[1],p.header.original_src[2], p.header.original_src[3],p.header.original_src[4],p.header.original_src[5], 
+        p.header.measurement_count
+    );
+    for(int i = 0; i < p.header.measurement_count; i++) {
+        Serial.print("\n\t");
+        print_measurement(p.measurements[i]);
+    }
+    Serial.print('\n');
 }

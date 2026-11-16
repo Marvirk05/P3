@@ -12,15 +12,21 @@ typedef struct __attribute__((packed)) {
   uint8_t battery_percent;
 } Measurement;
 
-static constexpr size_t HEADER_BYTES = 11;
 typedef struct __attribute__((packed)) {
-    unsigned long milis;
     uint8_t original_src[6];
-    uint8_t measurement_count;
-    Measurement measurements[];
+    uint8_t measurement_count; // we shouldnt ever need more than a byte to describe this
+} PacketHeader;
+
+static constexpr size_t HEADER_BYTES = sizeof(PacketHeader);
+static constexpr size_t MAX_MEASUREMENTS_PER_PACKET = (ESP_NOW_MAX_DATA_LEN - HEADER_BYTES) / sizeof(Measurement); // automatically calculates the amount of payloads each packet can handle (with header)
+static constexpr size_t MAX_MEASUREMENTS_PER_PACKET_RAW = (ESP_NOW_MAX_DATA_LEN) / sizeof(Measurement); // automatically calculates the amount of payloads each packet can handle (without header)
+
+typedef struct __attribute__((packed)) {
+    PacketHeader header; // we shouldnt ever need more than a byte to describe this
+    Measurement measurements[MAX_MEASUREMENTS_PER_PACKET];
 } Packet;
 
-static constexpr size_t MAX_MEASUREMENTS_PER_PACKET = (ESP_NOW_MAX_DATA_LEN - HEADER_BYTES) / sizeof(Measurement); // automatically calculates the amount of payloads each packet can handle
+static constexpr size_t packet_size = sizeof(Packet);
 
 /////// Data stracture of packet received ///////
 struct RxItem { 
@@ -48,13 +54,13 @@ public:
     /// @param p message of payload type
     /// @param receiverMac Mac address of the receiver given in an array of length 6 with `uint8_t` type bytes
     /// @return true if the receiving end PHY acked, false if error occured and operation failed.
-    bool send_to(const Packet& p, const uint8_t* receiverMac);
+    bool send_to(const Measurement& p, const uint8_t* receiverMac);
 
     /// @param p Pointer to first payload in array
     /// @param count Amount of paylaods to send
     /// @param receiverMac The mac address of the device we are sending to.
     /// @return true if the receiving end PHY acked, false if error occured and operation failed.
-    bool send_to(const Packet* p, const size_t count, const uint8_t* receiverMac);
+    bool send_to(const Measurement* p, const size_t count, const uint8_t* receiverMac);
 
     /// @brief Absolutely no fail-safes are in-place for this function so be careful when using.
     /// @param data The start of the array of data to be sent
@@ -64,12 +70,13 @@ public:
     bool send_raw(const uint8_t* data, size_t len, const uint8_t* mac);
 
     // convenience function allows inserting lists of payloads directly
-    bool send_to(std::initializer_list<Packet> payloads, const uint8_t* receiverMac);
+    bool send_to(std::initializer_list<Measurement> payloads, const uint8_t* receiverMac);
 
     /// @brief 
     /// @param timeout Time in miliseconds to wait for packets
     /// @param output_array A reference to the array which gets the payload
-    void recv(const int timeout, RxItem* output_item);
+    /// @return true on successfull, false otherwise
+    bool recv(const int timeout, RxItem* output_item);
 
     /// @brief Simply adds the device to the communication list
     /// @param mac The mac address of the device to register
