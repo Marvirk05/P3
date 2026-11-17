@@ -147,7 +147,7 @@ void onSent(const wifi_tx_info_t *info, esp_now_send_status_t status) {
 }
 
 void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len) {
-    RxItem item;
+    RxItem item = {};
     memcpy(item.src_mac, info->src_addr, 6);
     item.rssi = info->rx_ctrl->rssi;
     if (data[0] == MEASUREMENTS) {// the first byte should always be packet type
