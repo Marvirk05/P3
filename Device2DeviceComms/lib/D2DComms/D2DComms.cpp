@@ -9,8 +9,9 @@ void onSent(const wifi_tx_info_t *info, esp_now_send_status_t status);
 void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len);
 QueueHandle_t rxQueue;
 void print_mac(const uint8_t *mac, bool line_end = true);
-void print_packet(Packet &p);
-void print_measurement(Measurement &p);
+void print_packet(const MeasurementPacket &p);
+void print_measurement(const Measurement &p);
+bool validate_measurement_packet(const MeasurementPacket& packet, const int len);
 
 //////////////////////////////////////////////////////////////////////////// INITIALIZATION ////////////////////////////////////////////////////////////////////////////
 bool DeviceToDeviceComms::begin() {
@@ -72,7 +73,7 @@ bool DeviceToDeviceComms::recv(const int timeout, RxItem* output_item) {
     RxItem it;
     if (xQueueReceive(rxQueue, &it, pdMS_TO_TICKS(timeout)) == pdTRUE) {
         print_mac(it.src_mac, true);
-        print_packet(it.data);
+        print_packet((const MeasurementPacket&)(*it.data));
         memcpy(output_item,&it, sizeof(RxItem));
         return true;
     } else {
@@ -111,13 +112,14 @@ bool DeviceToDeviceComms::send_to(const Measurement* payloads, const size_t coun
         size_t measurements_sent_this_frame = min(count - offset, MAX_MEASUREMENTS_PER_PACKET);
 
         // packet construction
-        Packet packet;
+        MeasurementPacket packet;
+        packet.header.packet_type = MEASUREMENTS;
         memcpy(packet.header.original_src,_this_mac,6);
-        packet.header.measurement_count = measurements_sent_this_frame;
+        packet.aux_info.measurement_count = measurements_sent_this_frame;
         memcpy(packet.measurements, payloads+offset, measurements_sent_this_frame * sizeof(Measurement));
 
         // sending packet
-        if (!send_raw((const uint8_t *)&packet, measurements_sent_this_frame * sizeof(Measurement) + HEADER_BYTES, receiverMac)) {
+        if (!send_raw((const uint8_t *)&packet, measurements_sent_this_frame * sizeof(Measurement) + HEADER_BYTES + AUX_INFO_BYTES_MEASUREMENTS, receiverMac)) {
             return false; // stop at first failure and return false
         }
     }
@@ -145,16 +147,20 @@ void onSent(const wifi_tx_info_t *info, esp_now_send_status_t status) {
 }
 
 void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len) {
-    if ((len-HEADER_BYTES)%sizeof(Measurement) != 0) {
+    RxItem item;
+    memcpy(item.src_mac, info->src_addr, 6);
+    item.rssi = info->rx_ctrl->rssi;
+    if (data[0] == MEASUREMENTS) {// the first byte should always be packet type
+        if (validate_measurement_packet( *((const MeasurementPacket*)data), len)) {
+            memcpy(&item.data, data, ((MeasurementPacket*)data)->aux_info.measurement_count*sizeof(Measurement)+HEADER_BYTES+AUX_INFO_BYTES_MEASUREMENTS);
+        } else {Serial.println("Received packet couldnt be validated"); return;}
+    }else {
         Serial.print("Payload received is of unknown format: ");
         for(int i = 0; i < len; i++) {Serial.print(data[i]);} 
         Serial.print('\n');
         return;
     }
-    RxItem item;
-    memcpy(item.src_mac, info->src_addr, 6);
-    item.rssi = info->rx_ctrl->rssi;
-    memcpy(&item.data, data, ((Packet*)data)->header.measurement_count*sizeof(Measurement)+HEADER_BYTES);
+    
     xQueueSend(rxQueue, &item, 0);
 }
 
@@ -184,18 +190,24 @@ void print_mac(const uint8_t *mac, bool line_end) {
     }
 }
 
-void print_measurement(Measurement &p) {
+void print_measurement(const Measurement &p) {
     Serial.printf("(time: %10lu, acceleration: {x: %2i, y: %2i, z: %2i}, battery_percent: %2u)", p.time, p.acceleration[0], p.acceleration[1], p.acceleration[2], p.battery_percent);
 }
 
-void print_packet(Packet &p) {
+void print_packet(const MeasurementPacket &p) {
     Serial.printf("orig_src=%02X:%02X:%02X:%02X:%02X:%02X\nmeasurement_count=%u\nMeasurements:", 
         p.header.original_src[0],p.header.original_src[1],p.header.original_src[2], p.header.original_src[3],p.header.original_src[4],p.header.original_src[5], 
-        p.header.measurement_count
+        p.aux_info.measurement_count
     );
-    for(int i = 0; i < p.header.measurement_count; i++) {
+    for(int i = 0; i < p.aux_info.measurement_count; i++) {
         Serial.print("\n\t\t");
         print_measurement(p.measurements[i]);
     }
     Serial.print('\n');
+}
+
+bool validate_measurement_packet(const MeasurementPacket& packet, const int len) {
+    if (packet.header.packet_type != MEASUREMENTS) {Serial.printf("Invalid packet_type: %u\n", packet.header.packet_type); return false;}
+    if ((len-HEADER_BYTES-AUX_INFO_BYTES_MEASUREMENTS)%sizeof(Measurement) != 0) {Serial.printf("Invalid packet length: %u", len); return false;}
+    return true;
 }

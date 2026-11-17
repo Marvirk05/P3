@@ -1,27 +1,13 @@
 {
   "name": "D2DComms",
   "version": "1.0.0",
-  "description": "A script that should print cool in the terminal",
-  "keywords": "test",
+  "description": "The code allowing device to device communication",
+  "keywords": "Communication, device",
   "repository":
   {
     "type": "git",
     "url": "https://github.com/Marvirk05/P3"
   },
-  "authors":
-  [
-    {
-      "name": "Me Myself and I",
-      "email": "me@john-smith.com",
-      "url": "https://www.john-smith/contact"
-    },
-    {
-      "name": "Me Myself and I2",
-      "email": "me@andrew-smith.com",
-      "url": "https://www.andrew-smith/contact",
-      "maintainer": true
-    }
-  ],
   "license": "MIT",
   "frameworks": "arduino",
   "platforms": "espressif32"

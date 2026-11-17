@@ -1,4 +1,5 @@
 #pragma once
+#include <Arduino.h>
 #include "ESP32_NOW_Serial.h"
 #include "MacAddress.h"
 #include <WiFi.h>
@@ -6,6 +7,8 @@
 #include <stdint.h>
 
 /////// Packet and data structures///////
+enum : uint8_t { MEASUREMENTS = 1, ACK = 2 };
+
 typedef struct __attribute__((packed)) {
   unsigned long time; // either milis or micros depending on required resolution
   int16_t  acceleration[3];
@@ -13,26 +16,32 @@ typedef struct __attribute__((packed)) {
 } Measurement;
 
 typedef struct __attribute__((packed)) {
+    uint8_t packet_type;
     uint8_t original_src[6];
-    uint8_t measurement_count; // we shouldnt ever need more than a byte to describe this
 } PacketHeader;
 
+typedef struct __attribute__((packed)) {
+    uint8_t measurement_count; // we shouldnt ever need more than a byte to describe this
+} MeasurementAuxInfo;
+
 static constexpr size_t HEADER_BYTES = sizeof(PacketHeader);
-static constexpr size_t MAX_MEASUREMENTS_PER_PACKET = (ESP_NOW_MAX_DATA_LEN - HEADER_BYTES) / sizeof(Measurement); // automatically calculates the amount of payloads each packet can handle (with header)
+static constexpr size_t AUX_INFO_BYTES_MEASUREMENTS = sizeof(MeasurementAuxInfo);
+static constexpr size_t MAX_MEASUREMENTS_PER_PACKET = (ESP_NOW_MAX_DATA_LEN - HEADER_BYTES - AUX_INFO_BYTES_MEASUREMENTS) / sizeof(Measurement); // automatically calculates the amount of payloads each packet can handle (with header)
 static constexpr size_t MAX_MEASUREMENTS_PER_PACKET_RAW = (ESP_NOW_MAX_DATA_LEN) / sizeof(Measurement); // automatically calculates the amount of payloads each packet can handle (without header)
 
 typedef struct __attribute__((packed)) {
     PacketHeader header; // we shouldnt ever need more than a byte to describe this
+    MeasurementAuxInfo aux_info;
     Measurement measurements[MAX_MEASUREMENTS_PER_PACKET];
-} Packet;
+} MeasurementPacket;
 
-static constexpr size_t packet_size = sizeof(Packet);
+static constexpr size_t measurement_packet_size = sizeof(MeasurementPacket);
 
 /////// Data stracture of packet received ///////
 struct RxItem { 
     uint8_t src_mac[6]; 
     int8_t rssi; 
-    Packet data; 
+    uint8_t data[250]; // max possible data
 };
 
 
