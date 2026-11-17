@@ -135,3 +135,37 @@ def find_low_battery(threshold): # Ikke færdig endnu. Mangler at den kun skal t
     )
 
     return db.session.execute(query).all()
+
+def get_errors(sensor_id: int, start: datetime | None = None, end: datetime | None = None):
+    """Returns errors in a given time period (last 24 hours if empty)
+    """
+    if end == None:
+            end = datetime.now()
+    if start == None:
+        start = end - timedelta(hours=24)
+
+    query = (
+        sql.select(Error.error, Error.error_description)
+        .where(Error.sensor_id == sensor_id)
+        .where(Error.timestamp >= start)
+        .where(Error.timestamp < end)
+        .order_by(Error.timestamp)
+    )
+
+    return db.session.execute(query).all()
+
+def get_events(blade_id: int, start: datetime | None = None, end: datetime | None = None):
+    if end == None:
+            end = datetime.now()
+    if start == None:
+        start = end - timedelta(hours=1)
+
+    query = (
+        sql.select(Event.blade_status)
+        .where(Event.blade_id == blade_id)
+        .where(Event.timestamp >= start)
+        .where(Event.timestamp < end)
+        .order_by(Event.timestamp)
+    )
+
+    return db.session.execute(query).all()
