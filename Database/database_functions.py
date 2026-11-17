@@ -106,7 +106,7 @@ def get_measurements(sensor_id: int, start: datetime | None = None, end: datetim
 
     return db.session.execute(query).all() # Kan tilføje .scalars() for at få hvert element for sig, og altså ikke i en tuple
 
-def get_lastest_measurement(sensor_id: int): # Timestamp giver år, måned, dag, time, min, sek, ms (skal måske laves lidt pænere)
+def get_latest_measurement(sensor_id: int): # Timestamp giver år, måned, dag, time, min, sek, ms (skal måske laves lidt pænere)
     query = (
         sql.select(Measurement.timestamp, Measurement.accel_x, Measurement.accel_y, Measurement.accel_z) 
         .where(Measurement.sensor_id == sensor_id)

@@ -12,6 +12,6 @@ if __name__ == '__main__':
 
         measurements = dbf.get_measurements(1)
         print(measurements)
-        latest = dbf.get_lastest_measurement(1)
+        latest = dbf.get_latest_measurement(1)
         print()
         print(latest)
