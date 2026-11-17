@@ -158,7 +158,7 @@ void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len) {
         Serial.print("Payload received is of unknown format: ");
         for(int i = 0; i < len; i++) {Serial.print(data[i]);} 
         Serial.print('\n');
-        return;
+        memcpy(&item.data, data, len); // im gonna assume this function will be used for unknown formats at some point.
     }
     
     xQueueSend(rxQueue, &item, 0);
