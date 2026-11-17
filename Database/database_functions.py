@@ -126,15 +126,16 @@ def get_latest_battery(sensor_id: int):
 
     return db.session.execute(query).first()
 
-def find_low_battery(threshold): # Ikke færdig endnu. Mangler at den kun skal tage de nyeste målinger, og skrive dem ud 1 gang for hver der er indenfor threshold
+def find_low_battery(threshold): # Skal kun skal tage de nyeste målinger, og skrive dem ud 1 gang for hver der er indenfor threshold | Mangler måske et tidsinterval
     """Returns sensor_id, battery percentage, and a timestamp of devices with battery percentage lower than or equal to the given threshold.
     """
     query = (
         sql.select(BatteryPercentage.timestamp, BatteryPercentage.sensor_id, BatteryPercentage.battery)
         .where(BatteryPercentage.battery <= threshold)
+        .order_by(BatteryPercentage.timestamp)
     )
 
-    return db.session.execute(query).all()
+    return db.session.execute(query).first()
 
 def get_errors(sensor_id: int, start: datetime | None = None, end: datetime | None = None):
     """Returns errors in a given time period (last 24 hours if empty)
