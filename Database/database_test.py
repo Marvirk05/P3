@@ -15,3 +15,4 @@ if __name__ == '__main__':
         latest = dbf.get_latest_measurement(1)
         print()
         print(latest)
+        
