@@ -8,6 +8,7 @@ volatile bool sendDone = false, sendOk = false;
 void onSent(const wifi_tx_info_t *info, esp_now_send_status_t status);
 void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len);
 QueueHandle_t rxQueue;
+QueueHandle_t rxQueueACK;
 void print_mac(const uint8_t *mac, bool line_end = true);
 void print_packet(const MeasurementPacket &p);
 void print_measurement(const Measurement &p);
@@ -31,6 +32,7 @@ bool DeviceToDeviceComms::begin() {
     esp_now_register_recv_cb(onRecv);
 
     rxQueue = xQueueCreate(300, sizeof(RxItem)); // enough to hold 300 measurement packets
+    rxQueueACK = xQueueCreate(16, sizeof(RxItem)); // should not need to keep that many ACKs
 
     return true;
 }
@@ -148,14 +150,20 @@ void onSent(const wifi_tx_info_t *info, esp_now_send_status_t status) {
 }
 
 void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len) {
+    if (len < (int)sizeof(PacketHeader) || len > (int)sizeof(RxItem::data)) {Serial.printf("Invalid length received: %u", len); return;} // some fail checks that ensure packet received is between minimum and maximum length
+
     RxItem item = {};
     memcpy(item.src_mac, info->src_addr, 6);
     item.rssi = info->rx_ctrl->rssi;
-    if (data[0] == MEASUREMENTS) {// the first byte should always be packet type
+    uint8_t packet_type = ((const PacketHeader*)data)->packet_type;
+    if (packet_type == MEASUREMENTS) {// the first byte should always be packet type
         if (validate_measurement_packet( *((const MeasurementPacket*)data), len)) {
             memcpy(&item.data, data, ((MeasurementPacket*)data)->aux_info.measurement_count*sizeof(Measurement)+HEADER_BYTES+AUX_INFO_BYTES_MEASUREMENTS); // cant i just use len
         } else {Serial.println("Received packet couldnt be validated"); return;}
-    }else {
+    } else if (packet_type == ACK) {
+        xQueueSend(rxQueueACK, &item, 0); // add ACK packages to special queue
+        return;
+    } else {
         Serial.print("Payload received is of unknown format: ");
         for(int i = 0; i < len; i++) {Serial.print(data[i]);} 
         Serial.print('\n');
@@ -208,7 +216,10 @@ void print_packet(const MeasurementPacket &p) {
 }
 
 bool validate_measurement_packet(const MeasurementPacket& packet, const int len) {
+    constexpr int MIN_LEN = HEADER_BYTES + AUX_INFO_BYTES_MEASUREMENTS;
+    if (len < MIN_LEN) {Serial.printf("Packet too small. Has length: %u\n", len); return false;}
     if (packet.header.packet_type != MEASUREMENTS) {Serial.printf("Invalid packet_type: %u\n", packet.header.packet_type); return false;}
-    if ((len-HEADER_BYTES-AUX_INFO_BYTES_MEASUREMENTS)%sizeof(Measurement) != 0) {Serial.printf("Invalid packet length: %u", len); return false;}
+    if ((len-MIN_LEN)%sizeof(Measurement) != 0) {Serial.printf("Invalid packet length: %u", len); return false;}
+    if (packet.aux_info.measurement_count > MAX_MEASUREMENTS_PER_PACKET) {Serial.printf("More measurements than possible: %u", packet.aux_info.measurement_count); return false;}
     return true;
 }

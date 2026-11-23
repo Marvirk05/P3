@@ -37,6 +37,12 @@ typedef struct __attribute__((packed)) {
     Measurement measurements[MAX_MEASUREMENTS_PER_PACKET];
 } MeasurementPacket;
 
+typedef struct __attribute__((packed)) {
+    PacketHeader header; // we shouldnt ever need more than a byte to describe this
+    unsigned int seq; // sequence number to acknowledge
+} ACKPacket;
+
+
 static constexpr size_t measurement_packet_size = sizeof(MeasurementPacket);
 
 /////// Data stracture of packet received ///////
@@ -74,7 +80,7 @@ public:
     /// @return true if the receiving end PHY acked, false if error occured and operation failed.
     bool send_to(const Measurement* p, const size_t count, const uint8_t* receiverMac);
 
-    /// @brief Absolutely no fail-safes are in-place for this function so be careful when using.
+    /// @brief Absolutely no fail-safes are in-place for this function so be careful when using. Even if using this function please use a packet header, the first few bytes WILL be interpreted as a packet header.
     /// @param data The start of the array of data to be sent
     /// @param len The amount of bytes to send, MUST BE SMALLER THAN ESP_NOW_MAX_DATA_LEN.
     /// @param mac The mac address to send to
