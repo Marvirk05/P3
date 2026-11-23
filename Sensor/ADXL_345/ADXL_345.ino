@@ -76,7 +76,7 @@ uint32_t overruns    = 0; // How many times the sensor reported that its FIFO fi
 char     outBuf[1200];    // Text for one batch of samples. The FIFO holds at most 33 samples and one line is at most about 34 characters.
 
 void setup() {
-  Serial.begin(921600); //Opens serial monitor
+  Serial.begin(921600); //Opens serial monitor with baude 921600
   delay(1000); 
 
   Wire.begin(SDA_PIN, SCL_PIN);
@@ -117,7 +117,7 @@ void loop() {
     delayMicroseconds(5); // The datasheet asks for at least 5 us between FIFO reads
   }
 
-  // Send the whole batch in one go instead of many small prints
+  // Send the whole batch in one go instead of many small prints. Ensures we get every reading rather than the newest one from the serial monitor.
   if (len > 0) Serial.write((const uint8_t *)outBuf, len);
   
   // Once per second: print the rate and the latest sample
