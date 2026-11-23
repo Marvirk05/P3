@@ -17,7 +17,6 @@ typedef struct __attribute__((packed)) {
 
 typedef struct __attribute__((packed)) {
     unsigned int sequence;
-    unsigned int checksum;
     uint8_t packet_type;
     uint8_t original_src[6];
     bool send_towards_server; // whether to send down the chain or up the chain.
@@ -44,7 +43,7 @@ static constexpr size_t measurement_packet_size = sizeof(MeasurementPacket);
 struct RxItem { 
     uint8_t src_mac[6]; 
     int8_t rssi; 
-    uint8_t data[250]; // max possible data
+    uint8_t data[250]; // accepts max possible data
 };
 
 
