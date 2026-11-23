@@ -74,7 +74,11 @@ bool DeviceToDeviceComms::register_device(const uint8_t *mac, bool freeze_on_fai
 bool DeviceToDeviceComms::recv(const int timeout, RxItem* output_item) {
     RxItem it;
     if (xQueueReceive(rxQueue, &it, pdMS_TO_TICKS(timeout)) == pdTRUE) {
-        print_mac(it.src_mac, true);
+        const PacketHeader* hdr = (const PacketHeader*)it.data;
+        if (hdr->packet_type == MEASUREMENTS) {
+            if (!is_registered(it.src_mac)) register_device(it.src_mac, false);
+            send_ack(hdr->seq, it.src_mac); // <------------------------------------------ might be too late ack but OnRecv wouldnt work because it doesnt have object instance.
+        } 
         print_packet((const MeasurementPacket&)(*it.data));
         memcpy(output_item,&it, sizeof(RxItem));
         return true;
@@ -132,6 +136,7 @@ bool DeviceToDeviceComms::send_to(const Measurement* payloads, const size_t coun
         MeasurementPacket packet;
         packet.header.packet_type = MEASUREMENTS;
         packet.header.send_towards_server = true;
+        packet.header.seq = seq++;
         memcpy(packet.header.original_src,_this_mac,6);
         packet.aux_info.measurement_count = measurements_sent_this_frame;
         memcpy(packet.measurements, payloads+offset, measurements_sent_this_frame * sizeof(Measurement));
@@ -170,19 +175,20 @@ void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len) {
     RxItem item = {};
     memcpy(item.src_mac, info->src_addr, 6);
     item.rssi = info->rx_ctrl->rssi;
-    uint8_t packet_type = ((const PacketHeader*)data)->packet_type;
-    if (packet_type == MEASUREMENTS) {// the first byte should always be packet type
-        if (validate_measurement_packet( *((const MeasurementPacket*)data), len)) {
-            memcpy(&item.data, data, ((MeasurementPacket*)data)->aux_info.measurement_count*sizeof(Measurement)+HEADER_BYTES+AUX_INFO_BYTES_MEASUREMENTS); // cant i just use len
-        } else {Serial.println("Received packet couldnt be validated"); return;}
-    } else if (packet_type == ACK) {
+    memcpy(&item.data, data, len);
+    const PacketHeader* hdr = (const PacketHeader*)data;
+    if (hdr->packet_type == MEASUREMENTS) {// the first byte should always be packet type
+        if (!validate_measurement_packet( *((const MeasurementPacket*)data), len)) {Serial.println("Received packet couldnt be validated"); return;}
+    } else if (hdr->packet_type == ACK) {
         xQueueSend(rxQueueACK, &item, 0); // add ACK packages to special queue
+        const ACKPacket* ack_packet = (const ACKPacket*)data;
+        Serial.printf("Received ACK for packet_seq: %u\n", ack_packet->seq);
         return;
     } else {
         Serial.print("Payload received is of unknown format: ");
         for(int i = 0; i < len; i++) {Serial.print(data[i]);} 
         Serial.print('\n');
-        memcpy(&item.data, data, len); // im gonna assume this function will be used for unknown formats at some point.
+        // im gonna assume this function will be used for unknown formats at some point. So i wont return here.
     }
     
     xQueueSend(rxQueue, &item, 0);
@@ -219,9 +225,9 @@ void print_measurement(const Measurement &p) {
 }
 
 void print_packet(const MeasurementPacket &p) {
-    Serial.printf("orig_src=%02X:%02X:%02X:%02X:%02X:%02X\nmeasurement_count=%u\nsend_towards_server=%d\nMeasurements:", 
+    Serial.printf("orig_src=%02X:%02X:%02X:%02X:%02X:%02X\nmeasurement_count=%u\nsend_towards_server=%d\npacket_sequence=%u\nMeasurements:", 
         p.header.original_src[0],p.header.original_src[1],p.header.original_src[2], p.header.original_src[3],p.header.original_src[4],p.header.original_src[5], 
-        p.aux_info.measurement_count, p.header.send_towards_server
+        p.aux_info.measurement_count, p.header.send_towards_server, p.header.seq
     );
     for(int i = 0; i < p.aux_info.measurement_count; i++) {
         Serial.print("\n\t\t");
