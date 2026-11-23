@@ -97,11 +97,13 @@ public:
     /// @return Whether the packet got accepted by receivers radio
     bool send_ack(const unsigned int seq, const uint8_t* receiverMac);
 
+    bool recv_ack(const unsigned int seq, const unsigned int timeout);
+
     /// @brief 
     /// @param timeout Time in miliseconds to wait for packets
     /// @param output_array A reference to the array which gets the payload
     /// @return true on successfull, false otherwise
-    bool recv(const int timeout, RxItem* output_item);
+    bool recv(const unsigned int timeout, RxItem* output_item);
 
     /// @brief Simply adds the device to the communication list
     /// @param mac The mac address of the device to register

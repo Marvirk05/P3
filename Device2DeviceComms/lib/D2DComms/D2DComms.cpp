@@ -3,12 +3,14 @@
 #include "D2DComms.h"
 
 const uint32_t TIMEOUT_MS = 200;
+const uint32_t TIMEOUT_ACK_MS = 200;
 
 volatile bool sendDone = false, sendOk = false;
 void onSent(const wifi_tx_info_t *info, esp_now_send_status_t status);
 void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len);
 QueueHandle_t rxQueue;
 QueueHandle_t rxQueueACK;
+QueueHandle_t txQueue;
 void print_mac(const uint8_t *mac, bool line_end = true);
 void print_packet(const MeasurementPacket &p);
 void print_measurement(const Measurement &p);
@@ -33,6 +35,7 @@ bool DeviceToDeviceComms::begin() {
 
     rxQueue = xQueueCreate(300, sizeof(RxItem)); // enough to hold 300 measurement packets
     rxQueueACK = xQueueCreate(16, sizeof(RxItem)); // should not need to keep that many ACKs
+    txQueue = xQueueCreate(16, sizeof(MeasurementPacket)); // a small send buffer for veryfying 
 
     return true;
 }
@@ -71,14 +74,15 @@ bool DeviceToDeviceComms::register_device(const uint8_t *mac, bool freeze_on_fai
 }
 
 //////////////////////////////////////////////////////////////////////////// SEND/RECEIVE ////////////////////////////////////////////////////////////////////////////
-bool DeviceToDeviceComms::recv(const int timeout, RxItem* output_item) {
+bool DeviceToDeviceComms::recv(const unsigned int timeout, RxItem* output_item) {
     RxItem it;
     if (xQueueReceive(rxQueue, &it, pdMS_TO_TICKS(timeout)) == pdTRUE) {
         const PacketHeader* hdr = (const PacketHeader*)it.data;
         if (hdr->packet_type == MEASUREMENTS) {
             if (!is_registered(it.src_mac)) register_device(it.src_mac, false);
             send_ack(hdr->seq, it.src_mac); // <------------------------------------------ might be too late ack but OnRecv wouldnt work because it doesnt have object instance.
-        } 
+        }
+        Serial.print("Received:");
         print_packet((const MeasurementPacket&)(*it.data));
         memcpy(output_item,&it, sizeof(RxItem));
         return true;
@@ -86,6 +90,17 @@ bool DeviceToDeviceComms::recv(const int timeout, RxItem* output_item) {
         memset(output_item, 0, sizeof(RxItem)); // zero out memory if failed to retrieve data
         return false;
     }
+}
+
+bool DeviceToDeviceComms::recv_ack(const unsigned int seq, const unsigned int timeout) {
+    RxItem it;
+    while (xQueueReceive(rxQueueACK, &it, pdMS_TO_TICKS(timeout)) == pdTRUE) {
+        const ACKPacket* ack_packet = (const ACKPacket*)it.data;
+        if (ack_packet->seq == seq) {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool DeviceToDeviceComms::send_ack(const unsigned int seq, const uint8_t* receiverMac) {
@@ -113,21 +128,20 @@ bool DeviceToDeviceComms::send_to(std::initializer_list<Measurement> list, const
 
 // the main one that should be used <-------------------------------------------------------------------------------------------------------------------
 bool DeviceToDeviceComms::send_to(const Measurement* payloads, const size_t count, const uint8_t* receiverMac) {
+    //////// Error detection ////////
+
+    // If we are sending no payloads
     if(count == 0) {return true;} // lets say nothing went wrong
-    // checking if device is self
-    if(memcmp(receiverMac, _this_mac,6) == 0 ) {// if we are trying to send to self
-        Serial.println("Warning: Attempted to send message to self, cancelled operation.");
-        return true; // lets say nothing went wrong
-    }
+    // if we are trying to send to self
+    if(memcmp(receiverMac, _this_mac,6) == 0 ) {Serial.println("Warning: Attempted to send message to self, cancelled operation."); return true;} // lets say nothing went wrong
     // checking if device is registered
     if (!is_registered(receiverMac)) {
-        Serial.print("Mac has not been registered before: ");
-        print_mac(receiverMac);
-        Serial.println("Automatically registering mac and proceeding");
-        register_device(receiverMac, true);
+        Serial.print("Mac has not been registered before: "); print_mac(receiverMac);
+        Serial.println("Automatically registering mac and proceeding"); register_device(receiverMac, true);
     }
 
-    // the actual sending
+    //////// the actual sending ////////
+
     // divide data into packets with a maximum amount of payloads per packet specified by MAX_PAYLOADS_PER_PACKET
     for (size_t offset = 0; offset < count; offset += MAX_MEASUREMENTS_PER_PACKET) {
         size_t measurements_sent_this_frame = min(count - offset, MAX_MEASUREMENTS_PER_PACKET);
@@ -141,9 +155,15 @@ bool DeviceToDeviceComms::send_to(const Measurement* payloads, const size_t coun
         packet.aux_info.measurement_count = measurements_sent_this_frame;
         memcpy(packet.measurements, payloads+offset, measurements_sent_this_frame * sizeof(Measurement));
 
+        Serial.print("Sending:");
+        print_packet(packet);
+
         // sending packet
         if (!send_raw((const uint8_t *)&packet, measurements_sent_this_frame * sizeof(Measurement) + HEADER_BYTES + AUX_INFO_BYTES_MEASUREMENTS, receiverMac)) {
             return false; // stop at first failure and return false
+        }
+        if (recv_ack(packet.header.seq, TIMEOUT_ACK_MS)) {
+            return false; // packet was not ACKed in time
         }
     }
     return true; // all packets were sent successfully
@@ -225,7 +245,7 @@ void print_measurement(const Measurement &p) {
 }
 
 void print_packet(const MeasurementPacket &p) {
-    Serial.printf("orig_src=%02X:%02X:%02X:%02X:%02X:%02X\nmeasurement_count=%u\nsend_towards_server=%d\npacket_sequence=%u\nMeasurements:", 
+    Serial.printf("\torig_src=%02X:%02X:%02X:%02X:%02X:%02X\n\tmeasurement_count=%u\n\tsend_towards_server=%d\n\tpacket_sequence=%u\n\tMeasurements:", 
         p.header.original_src[0],p.header.original_src[1],p.header.original_src[2], p.header.original_src[3],p.header.original_src[4],p.header.original_src[5], 
         p.aux_info.measurement_count, p.header.send_towards_server, p.header.seq
     );
