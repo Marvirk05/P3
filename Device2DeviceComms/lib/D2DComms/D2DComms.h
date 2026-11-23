@@ -16,7 +16,7 @@ typedef struct __attribute__((packed)) {
 } Measurement;
 
 typedef struct __attribute__((packed)) {
-    unsigned int sequence;
+    unsigned int seq;
     uint8_t packet_type;
     uint8_t original_src[6];
     bool send_towards_server; // whether to send down the chain or up the chain.
@@ -63,6 +63,7 @@ private:
     uint8_t _this_mac[6];
     uint8_t _devices_connected = 0;
     unsigned int seq = 0;
+    unsigned int ack_seq = 0;
 public:
     uint8_t registered_macs[MAX_DEVICES][6];
 
@@ -89,6 +90,12 @@ public:
 
     // convenience function allows inserting lists of payloads directly
     bool send_to(std::initializer_list<Measurement> payloads, const uint8_t* receiverMac);
+
+    /// @brief Simply sends an ack packet to a mac address.
+    /// @param seq The packet getting acknowledged
+    /// @param receiverMac The receivers mac
+    /// @return Whether the packet got accepted by receivers radio
+    bool send_ack(const unsigned int seq, const uint8_t* receiverMac);
 
     /// @brief 
     /// @param timeout Time in miliseconds to wait for packets

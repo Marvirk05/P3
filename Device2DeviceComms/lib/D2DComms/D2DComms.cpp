@@ -84,6 +84,21 @@ bool DeviceToDeviceComms::recv(const int timeout, RxItem* output_item) {
     }
 }
 
+bool DeviceToDeviceComms::send_ack(const unsigned int seq, const uint8_t* receiverMac) {
+    ACKPacket packet;
+    memcpy(packet.header.original_src, _this_mac, 6);
+    packet.header.packet_type = ACK;
+    packet.header.send_towards_server = false; // doesnt actually matter
+    packet.header.seq = ack_seq; // shouldnt matter but just in case i use it later.
+    packet.seq = seq; // packet that is ACKED
+    ack_seq += 1;
+    if (!send_raw((uint8_t*)&packet, sizeof(ACKPacket), receiverMac)) {
+            return false; // if not radio ACKED
+    } else {
+        return true; // if radio ACKED
+    }
+}
+
 bool DeviceToDeviceComms::send_to(const Measurement& p, const uint8_t* receiverMac) {
     return send_to(&p, 1, receiverMac);
 }
