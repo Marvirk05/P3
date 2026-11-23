@@ -12,6 +12,16 @@ DeviceToDeviceComms D2DComms;
 
 uint8_t this_device_mac[6];
 
+// Must be in ascending order of priority and wings must be segregated so [a1, a2, a3, b1, b2, b3, c1, c2, c3] where a, b, c are wings and 1,2,3 are priorities. Must be DEVICES_PER_WING devices in each wing
+const uint8_t receivers[][6] = { // <------------------------------------------------------ should contain all mac addresses, even the ones we dont send to
+  {0x58, 0xE6, 0xC5, 0xF8, 0x9D, 0x80},
+  {0x58, 0xE6, 0xC5, 0xF7, 0x4D, 0x20}
+};
+constexpr size_t NUM_RECEIVERS = sizeof(receivers) / sizeof(receivers[0]); // computes the amount of mac addresses defined at compilation time (if i understand it correctly)
+const int DEVICES_PER_WING = 2; // <----------- make sure this fits what is true in reality or the test, im assuming all wings have the same amount of sensors
+int THIS_DEVICE_WING_NR;
+const uint8_t (*this_wing_receivers)[6]; // must point to first receiver on same wing
+
 void setup() {
   Serial.begin(115200);
   Serial.setTxTimeoutMs(0);
@@ -20,21 +30,24 @@ void setup() {
   WiFi.setChannel(CHANNEL);
   while (!WiFi.STA.started()) delay(10);
 
+  
 
   // save this devices mac address
   WiFi.macAddress(this_device_mac);
   Serial.println("This devices mac: " + WiFi.macAddress());
+
+  for(int i = 0; i < NUM_RECEIVERS; i++) {
+    if (memcmp(receivers[i], this_device_mac, 6) == 0) { // <----------------------------------- find which wing this device is in
+      THIS_DEVICE_WING_NR = i / DEVICES_PER_WING; // never negative so should always round down. since automatically rounds towards 0
+      this_wing_receivers = &receivers[THIS_DEVICE_WING_NR*DEVICES_PER_WING];
+    }
+  }
 
   delay(1000);
   D2DComms = DeviceToDeviceComms();
   D2DComms.begin();
 }
 
-const uint8_t receivers[][6] = { // <------------------------------------------------------ should contain all mac addresses we want to send something to but not a hard requirement
-  {0x58, 0xE6, 0xC5, 0xF8, 0x9D, 0x80},
-  {0x58, 0xE6, 0xC5, 0xF7, 0x4D, 0x20}
-};
-constexpr size_t NUM_RECEIVERS = sizeof(receivers) / sizeof(receivers[0]); // computes the amount of mac addresses defined at compilation time (if i understand it correctly)
 
 RxItem received_payload;
 void loop() {
@@ -45,14 +58,14 @@ void loop() {
   };
   
 
-  for(int i = 0; i < NUM_RECEIVERS; i++) {
-    if (memcmp(receivers[i],this_device_mac,6) == 0) {
+  for(int i = 0; i < DEVICES_PER_WING; i++) {
+    if (memcmp(this_wing_receivers[i],this_device_mac,6) == 0) {
       while(D2DComms.has_message()){
         D2DComms.recv(100, &received_payload);
       }
     } else {
       delay(50);
-      D2DComms.send_to(p, sizeof(p)/sizeof(p[0]), receivers[i]);
+      D2DComms.send_to(p, sizeof(p)/sizeof(p[0]), this_wing_receivers[i]);
     }
   }
   delay(1000);

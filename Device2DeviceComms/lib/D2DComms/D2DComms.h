@@ -10,14 +10,17 @@
 enum : uint8_t { MEASUREMENTS = 1, ACK = 2 };
 
 typedef struct __attribute__((packed)) {
-  unsigned long time; // either milis or micros depending on required resolution
-  int16_t  acceleration[3];
-  uint8_t battery_percent;
+    unsigned long time; // either milis or micros depending on required resolution
+    int16_t  acceleration[3];
+    uint8_t battery_percent;
 } Measurement;
 
 typedef struct __attribute__((packed)) {
+    unsigned int sequence;
+    unsigned int checksum;
     uint8_t packet_type;
     uint8_t original_src[6];
+    bool send_towards_server; // whether to send down the chain or up the chain.
 } PacketHeader;
 
 typedef struct __attribute__((packed)) {
@@ -54,6 +57,7 @@ class DeviceToDeviceComms
 private:
     uint8_t _this_mac[6];
     uint8_t _devices_connected = 0;
+    unsigned int seq = 0;
 public:
     uint8_t registered_macs[MAX_DEVICES][6];
 

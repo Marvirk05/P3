@@ -30,7 +30,7 @@ bool DeviceToDeviceComms::begin() {
     esp_now_register_send_cb(onSent);
     esp_now_register_recv_cb(onRecv);
 
-    rxQueue = xQueueCreate(1000, sizeof(RxItem));
+    rxQueue = xQueueCreate(300, sizeof(RxItem)); // enough to hold 300 measurement packets
 
     return true;
 }
@@ -114,6 +114,7 @@ bool DeviceToDeviceComms::send_to(const Measurement* payloads, const size_t coun
         // packet construction
         MeasurementPacket packet;
         packet.header.packet_type = MEASUREMENTS;
+        packet.header.send_towards_server = true;
         memcpy(packet.header.original_src,_this_mac,6);
         packet.aux_info.measurement_count = measurements_sent_this_frame;
         memcpy(packet.measurements, payloads+offset, measurements_sent_this_frame * sizeof(Measurement));
@@ -152,7 +153,7 @@ void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len) {
     item.rssi = info->rx_ctrl->rssi;
     if (data[0] == MEASUREMENTS) {// the first byte should always be packet type
         if (validate_measurement_packet( *((const MeasurementPacket*)data), len)) {
-            memcpy(&item.data, data, ((MeasurementPacket*)data)->aux_info.measurement_count*sizeof(Measurement)+HEADER_BYTES+AUX_INFO_BYTES_MEASUREMENTS);
+            memcpy(&item.data, data, ((MeasurementPacket*)data)->aux_info.measurement_count*sizeof(Measurement)+HEADER_BYTES+AUX_INFO_BYTES_MEASUREMENTS); // cant i just use len
         } else {Serial.println("Received packet couldnt be validated"); return;}
     }else {
         Serial.print("Payload received is of unknown format: ");
@@ -195,9 +196,9 @@ void print_measurement(const Measurement &p) {
 }
 
 void print_packet(const MeasurementPacket &p) {
-    Serial.printf("orig_src=%02X:%02X:%02X:%02X:%02X:%02X\nmeasurement_count=%u\nMeasurements:", 
+    Serial.printf("orig_src=%02X:%02X:%02X:%02X:%02X:%02X\nmeasurement_count=%u\nsend_towards_server=%d\nMeasurements:", 
         p.header.original_src[0],p.header.original_src[1],p.header.original_src[2], p.header.original_src[3],p.header.original_src[4],p.header.original_src[5], 
-        p.aux_info.measurement_count
+        p.aux_info.measurement_count, p.header.send_towards_server
     );
     for(int i = 0; i < p.aux_info.measurement_count; i++) {
         Serial.print("\n\t\t");
