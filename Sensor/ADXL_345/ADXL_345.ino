@@ -83,7 +83,8 @@ void setup() {
   Wire.setClock(400000);
 
   if (read_register(REG_DEVID) != 0xE5) { // Checks if the connection to the sensor is correct. Formerly a while loop with a Delay, so background tasks could be kept running.
-    Serial.println("ADXL345 not found! Check wiring, pins and address."); 
+    Serial.println("ADXL345 not found! Check wiring, pins and address.");
+    while (true) delay(1000);
   }
 
   write_register(REG_DATA_FORMAT, 0x08);  // full resolution, +/-2g changed from 0x08 -> 0x0B = +/- 2g -> +/- 16g
