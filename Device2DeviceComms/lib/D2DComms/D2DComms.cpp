@@ -82,7 +82,7 @@ bool DeviceToDeviceComms::recv(const unsigned int timeout, RxItem* output_item) 
             if (!is_registered(it.src_mac)) register_device(it.src_mac, false);
             send_ack(hdr->seq, it.src_mac); // <------------------------------------------ might be too late ack but OnRecv wouldnt work because it doesnt have object instance.
         }
-        Serial.print("Received:");
+        Serial.println("Received:");
         print_packet((const MeasurementPacket&)(*it.data));
         memcpy(output_item,&it, sizeof(RxItem));
         return true;
@@ -155,7 +155,7 @@ bool DeviceToDeviceComms::send_to(const Measurement* payloads, const size_t coun
         packet.aux_info.measurement_count = measurements_sent_this_frame;
         memcpy(packet.measurements, payloads+offset, measurements_sent_this_frame * sizeof(Measurement));
 
-        Serial.print("Sending:");
+        Serial.println("Sending:");
         print_packet(packet);
 
         // sending packet
