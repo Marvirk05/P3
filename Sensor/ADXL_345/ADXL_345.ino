@@ -64,9 +64,9 @@ bool readAxes(int16_t &x, int16_t &y, int16_t &z) {
   for (int i = 0; i < 6; i++) b[i] = Wire.read(); //fills the 6 arrays 
 
   // Takes two bytes and "or's" them into one byte.
-  x = (int16_t)((b[1] << 8) | b[0]); // x high byte and x low byte. << Shifts the x high byte with 8 bits so there's room for the low bytes.
-  y = (int16_t)((b[3] << 8) | b[2]); // y high byte and y low byte. << Shifts the y high byte with 8 bits so there's room for the low bytes.
-  z = (int16_t)((b[5] << 8) | b[4]); // z high byte and z low byte. << Shifts the z high byte with 8 bits so there's room for the low bytes.
+  x = (int16_t)((b[1] << 8) | b[0]); // x high byte and x low byte. << Shifts the x high byte with 8 bits/one byte so there's room for the low bytes.
+  y = (int16_t)((b[3] << 8) | b[2]); // y high byte and y low byte. << Shifts the y high byte with 8 bits/one byte so there's room for the low bytes.
+  z = (int16_t)((b[5] << 8) | b[4]); // z high byte and z low byte. << Shifts the z high byte with 8 bits/one byte so there's room for the low bytes.
   return true;
 }
 // Defining global variables
