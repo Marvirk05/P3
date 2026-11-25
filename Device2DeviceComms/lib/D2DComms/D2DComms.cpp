@@ -18,6 +18,11 @@ bool validate_measurement_packet(const MeasurementPacket& packet, const int len)
 
 //////////////////////////////////////////////////////////////////////////// INITIALIZATION ////////////////////////////////////////////////////////////////////////////
 bool DeviceToDeviceComms::begin() {
+    if (Serial) {
+        Serial.println("Serial detected setting timeout to 0ms");
+        Serial.setTxTimeoutMs(0);
+    }
+
     Serial.println("Only one DeviceToDeviceComms object should exist, if this message is repeated there are multiple");
     if (!WiFi.STA.started()) {
         Serial.println("WiFi has not been initiated!");

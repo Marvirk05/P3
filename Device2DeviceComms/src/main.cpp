@@ -3,7 +3,7 @@
 #include <WiFi.h>
 #include <esp_wifi.h>
 #include "D2DComms.h"
-#include "D2SComms.h"
+// #include "D2SComms.h"
 
 #define MAX_DEVICE_CONNECTIONS 16 // max amount of devices we allow a conncetion to, note that the max with encrypted devices is 7
 const uint8_t CHANNEL = 1;
@@ -29,8 +29,6 @@ void setup() {
   WiFi.mode(WIFI_STA);
   WiFi.setChannel(CHANNEL);
   while (!WiFi.STA.started()) delay(10);
-
-  
 
   // save this devices mac address
   WiFi.macAddress(this_device_mac);
