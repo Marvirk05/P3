@@ -49,7 +49,9 @@ uint8_t read_register(uint8_t reg) {
 
 bool readAxes(int16_t &x, int16_t &y, int16_t &z) {
   /*
-  
+  Requests 6 bytes from the accelerometer the bytes include x_high, x_low, y_high, y_low, z_high and z_low.
+  After this the function creates 6 empty arrays and fills them with the bytes.
+  Lastly it combines x_high and x_low, y_high and y_low, z_high and z_low into each or their own global variables.
   */
   Wire.beginTransmission(ADXL345_ADDR);
   Wire.write(REG_DATAX0); // Starting register, it will go through DATAX0 -> DATAZ1
