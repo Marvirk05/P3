@@ -4,14 +4,16 @@
 
 const uint32_t TIMEOUT_RECV_MS = 200;
 const uint32_t TIMEOUT_SEND_MS = 200;
-const uint32_t TIMEOUT_ACK_MS = 200;
+const uint32_t TIMEOUT_RECV_ACK_MS = 200;
+constexpr uint32_t TIMEOUT_SEND_ACK_MS = TIMEOUT_RECV_ACK_MS+100;
 
 volatile bool sendDone = false, sendOk = false;
 void onSent(const wifi_tx_info_t *info, esp_now_send_status_t status);
 void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len);
+QueueHandle_t rxACKEDQueue;
 QueueHandle_t rxUNACKEDQueue;
 QueueHandle_t rxACKQueue;
-QueueHandle_t txQueue;
+QueueHandle_t txUNACKEDQueue;
 void print_mac(const uint8_t *mac, bool line_end = true);
 void print_packet(const MeasurementPacket &p);
 void print_measurement(const Measurement &p);
@@ -41,19 +43,14 @@ bool DeviceToDeviceComms::begin() {
 
     rxUNACKEDQueue = xQueueCreate(32, sizeof(RxItem)); // enough to hold 300 measurement packets
     rxACKQueue = xQueueCreate(16, sizeof(RxItem)); // should not need to keep that many ACKs
-    txQueue = xQueueCreate(16, sizeof(MeasurementPacket)); // a small send buffer for veryfying 
+    rxACKEDQueue = xQueueCreate(16, sizeof(MeasurementPacket)); // a small send buffer for veryfying
 
     return true;
 }
  
 //////////////////////////////////////////////////////////////////////////// REGISTRATION ////////////////////////////////////////////////////////////////////////////
 bool DeviceToDeviceComms::is_registered(const uint8_t mac[6]) {
-    for(int i = 0; i < _devices_connected; i++) {
-        if (memcmp(mac,registered_macs[i], 6) == 0) {
-            return true;
-        }
-    }
-    return false;
+    return esp_now_is_peer_exist(mac);
 }
 
 bool DeviceToDeviceComms::register_device(const uint8_t *mac, bool freeze_on_fail) {
@@ -73,7 +70,6 @@ bool DeviceToDeviceComms::register_device(const uint8_t *mac, bool freeze_on_fai
         }
         return false;
     } else {
-        memcpy(registered_macs[_devices_connected], mac, 6);
         _devices_connected += 1;
         return true;
     }
@@ -84,10 +80,6 @@ bool DeviceToDeviceComms::recv(RxItem* output_item) {
     RxItem it;
     if (xQueueReceive(rxUNACKEDQueue, &it, pdMS_TO_TICKS(TIMEOUT_RECV_MS)) == pdTRUE) {
         const PacketHeader* hdr = (const PacketHeader*)it.data;
-        if (hdr->packet_type == MEASUREMENTS) {
-            if (!is_registered(it.src_mac)) register_device(it.src_mac, false);
-            send_ack(hdr->seq, it.src_mac); // <------------------------------------------ might be too late ack but OnRecv wouldnt work because it doesnt have object instance.
-        }
         Serial.println("Received:");
         print_packet((const MeasurementPacket&)(*it.data));
         memcpy(output_item,&it, sizeof(RxItem));
@@ -168,14 +160,14 @@ bool DeviceToDeviceComms::send_to(const Measurement* payloads, const size_t coun
         if (!send_raw((const uint8_t *)&packet, measurements_sent_this_frame * sizeof(Measurement) + HEADER_BYTES + AUX_INFO_BYTES_MEASUREMENTS, receiverMac)) {
             return false; // stop at first failure and return false
         }
-        if (recv_ack(packet.header.seq, TIMEOUT_ACK_MS)) {
+        if (recv_ack(packet.header.seq, TIMEOUT_RECV_ACK_MS)) {
             return false; // packet was not ACKed in time
         }
     }
     return true; // all packets were sent successfully
 }
 
-bool DeviceToDeviceComms::send_raw(const uint8_t* data, size_t len, const uint8_t* mac) {
+bool DeviceToDeviceComms::send_raw(const uint8_t* data, size_t len, const uint8_t* mac, unsigned long timeout) {
     sendDone = false;
     sendOk = false;
     esp_err_t err = esp_now_send(mac, data, len);
@@ -184,13 +176,17 @@ bool DeviceToDeviceComms::send_raw(const uint8_t* data, size_t len, const uint8_
         return false;
     }
     uint32_t start = millis();
-    while (!sendDone && millis() - start < TIMEOUT_SEND_MS) delay(1);
+    while (!sendDone && millis() - start < timeout) delay(1);
     Serial.printf("%i Bytes %s\n", len, sendOk ? "acked" : "NOT acked");
     return sendDone && sendOk;
 }
 
 //////////////////////////////////////////////////////////////////////////// CALLBACKS ////////////////////////////////////////////////////////////////////////////
 void onSent(const wifi_tx_info_t *info, esp_now_send_status_t status) {
+    if (DeviceToDeviceComms::ack_sends_in_flight > 0) {   // this callback belongs to an ACK, not to send_raw()
+        DeviceToDeviceComms::ack_sends_in_flight--;
+        return;
+    }
     sendOk = (status == ESP_NOW_SEND_SUCCESS);
     sendDone = true;
 }
@@ -218,6 +214,7 @@ void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len) {
     }
     
     xQueueSend(rxUNACKEDQueue, &item, 0);
+    send_ack_nonblocking(hdr->seq, info->src_addr); // ack automatically after received and queued
 }
 
 //////////////////////////////////////////////////////////////////////////// Extra function ////////////////////////////////////////////////////////////////////////////
@@ -269,4 +266,22 @@ bool validate_measurement_packet(const MeasurementPacket& packet, const int len)
     if ((len-MIN_LEN)%sizeof(Measurement) != 0) {Serial.printf("Invalid packet length: %u", len); return false;}
     if (packet.aux_info.measurement_count > MAX_MEASUREMENTS_PER_PACKET) {Serial.printf("More measurements than possible: %u", packet.aux_info.measurement_count); return false;}
     return true;
+}
+
+static void send_ack_nonblocking(unsigned int acked_seq, const uint8_t* dst) {
+    if (!esp_now_is_peer_exist(dst)) {
+        DeviceToDeviceComms::register_device(dst, false);
+    }
+
+    ACKPacket ack;
+    memcpy(ack.header.original_src, DeviceToDeviceComms::get_this_mac(), 6);
+    ack.header.packet_type = ACK;
+    ack.header.send_towards_server = false;
+    ack.header.seq = DeviceToDeviceComms::ack_seq++;
+    ack.seq = acked_seq;
+
+    DeviceToDeviceComms::ack_sends_in_flight++;
+    if (esp_now_send(dst, (const uint8_t*)&ack, sizeof(ACKPacket)) != ESP_OK) {
+        DeviceToDeviceComms::ack_sends_in_flight--;   // never going to get an onSent for this one
+    }
 }

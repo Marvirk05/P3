@@ -7,7 +7,7 @@
 #include <stdint.h>
 
 /////// Packet and data structures///////
-enum : uint8_t { MEASUREMENTS = 1, ACK = 2 };
+enum : uint8_t { MEASUREMENTS = 1, ACK = 2};
 
 
 typedef struct __attribute__((packed)) {
@@ -60,68 +60,71 @@ struct RxItem {
 class DeviceToDeviceComms
 {
 private:
-    uint8_t _this_mac[6];
-    uint8_t _devices_connected = 0;
-    unsigned int seq = 0;
-    unsigned int ack_seq = 0;
+    static uint8_t _this_mac[6];
+    static inline uint8_t _devices_connected = 2;
+    static inline unsigned int seq = 0;
 public:
-    uint8_t registered_macs[MAX_DEVICES][6];
+    // technically better if these were private but nah thats annoying
+    static volatile inline unsigned int ack_seq = 0;
+    static volatile inline int ack_sends_in_flight = 0;
+
+    static const uint8_t* get_this_mac();
 
     // initialization function
-    bool begin();
+    static bool begin();
 
     /// @param p message of payload type
     /// @param receiverMac Mac address of the receiver given in an array of length 6 with `uint8_t` type bytes
     /// @return true if the receiving end PHY acked, false if error occured and operation failed.
-    bool send_to(const Measurement& p, const uint8_t* receiverMac);
+    static bool send_to(const Measurement& p, const uint8_t* receiverMac);
 
     /// @param p Pointer to first payload in array
     /// @param count Amount of paylaods to send
     /// @param receiverMac The mac address of the device we are sending to.
     /// @return true if the receiving end PHY acked, false if error occured and operation failed.
-    bool send_to(const Measurement* p, const size_t count, const uint8_t* receiverMac);
+    static bool send_to(const Measurement* p, const size_t count, const uint8_t* receiverMac);
 
     /// @brief Absolutely no fail-safes are in-place for this function so be careful when using. Even if using this function please use a packet header, the first few bytes WILL be interpreted as a packet header.
     /// @param data The start of the array of data to be sent
     /// @param len The amount of bytes to send, MUST BE SMALLER THAN ESP_NOW_MAX_DATA_LEN.
     /// @param mac The mac address to send to
     /// @return true if the receiving end PHY acked, false if error occured and operation failed.
-    bool send_raw(const uint8_t* data, size_t len, const uint8_t* mac);
+    static bool send_raw(const uint8_t* data, size_t len, const uint8_t* mac, unsigned long timeout = TIMEOUT_SEND_MS);
 
     // convenience function allows inserting lists of payloads directly
-    bool send_to(std::initializer_list<Measurement> payloads, const uint8_t* receiverMac);
+    static bool send_to(std::initializer_list<Measurement> payloads, const uint8_t* receiverMac);
 
     /// @brief Simply sends an ack packet to a mac address.
     /// @param seq The packet getting acknowledged
     /// @param receiverMac The receivers mac
     /// @return Whether the packet got accepted by receivers radio
-    bool send_ack(const unsigned int seq, const uint8_t* receiverMac);
+    static bool send_ack(const unsigned int seq, const uint8_t* receiverMac);
 
-    bool recv_ack(const unsigned int seq, const unsigned int timeout);
+    static bool recv_ack(const unsigned int seq, const unsigned int timeout);
 
     /// @brief 
     /// @param output_array A reference to the array which gets the payload
     /// @return true on successfull, false otherwise
-    bool recv(RxItem* output_item);
+    static bool recv(RxItem* output_item);
 
     /// @brief Simply adds the device to the communication list
     /// @param mac The mac address of the device to register
     /// @param freeze_on_fail Whether the program should halt when an error occurs
     /// @return returns true if operation succeeded or device was already in registered mac list, returns false if an error occured.
-    bool register_device(const uint8_t mac[6], bool freeze_on_fail = true);
+    static bool register_device(const uint8_t mac[6], bool freeze_on_fail = true);
 
     /// @brief Simply returns a boolean stating whether a mac address has already been registered
     /// @param mac The mac address to be tested
     /// @return bool
-    bool is_registered(const uint8_t mac[6]);
+    static bool is_registered(const uint8_t mac[6]);
 
     // Gets the private variable _devices_connected.
-    uint8_t get_amount_devices_connect();
+    static uint8_t get_amount_devices_connect();
 
     // Returns the amount of messages waiting in the queue.
-    uint8_t messages_waiting();
+    static uint8_t messages_waiting();
 
     // Returns true if there are any messages waiting in the queue, false otherwise.
-    bool has_message();
+    static bool has_message();
 };
 
