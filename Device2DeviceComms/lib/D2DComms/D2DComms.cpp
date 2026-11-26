@@ -2,14 +2,15 @@
 #include <Arduino.h>
 #include "D2DComms.h"
 
-const uint32_t TIMEOUT_MS = 200;
+const uint32_t TIMEOUT_RECV_MS = 200;
+const uint32_t TIMEOUT_SEND_MS = 200;
 const uint32_t TIMEOUT_ACK_MS = 200;
 
 volatile bool sendDone = false, sendOk = false;
 void onSent(const wifi_tx_info_t *info, esp_now_send_status_t status);
 void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len);
-QueueHandle_t rxQueue;
-QueueHandle_t rxQueueACK;
+QueueHandle_t rxUNACKEDQueue;
+QueueHandle_t rxACKQueue;
 QueueHandle_t txQueue;
 void print_mac(const uint8_t *mac, bool line_end = true);
 void print_packet(const MeasurementPacket &p);
@@ -38,8 +39,8 @@ bool DeviceToDeviceComms::begin() {
     esp_now_register_send_cb(onSent);
     esp_now_register_recv_cb(onRecv);
 
-    rxQueue = xQueueCreate(300, sizeof(RxItem)); // enough to hold 300 measurement packets
-    rxQueueACK = xQueueCreate(16, sizeof(RxItem)); // should not need to keep that many ACKs
+    rxUNACKEDQueue = xQueueCreate(32, sizeof(RxItem)); // enough to hold 300 measurement packets
+    rxACKQueue = xQueueCreate(16, sizeof(RxItem)); // should not need to keep that many ACKs
     txQueue = xQueueCreate(16, sizeof(MeasurementPacket)); // a small send buffer for veryfying 
 
     return true;
@@ -79,9 +80,9 @@ bool DeviceToDeviceComms::register_device(const uint8_t *mac, bool freeze_on_fai
 }
 
 //////////////////////////////////////////////////////////////////////////// SEND/RECEIVE ////////////////////////////////////////////////////////////////////////////
-bool DeviceToDeviceComms::recv(const unsigned int timeout, RxItem* output_item) {
+bool DeviceToDeviceComms::recv(RxItem* output_item) {
     RxItem it;
-    if (xQueueReceive(rxQueue, &it, pdMS_TO_TICKS(timeout)) == pdTRUE) {
+    if (xQueueReceive(rxUNACKEDQueue, &it, pdMS_TO_TICKS(TIMEOUT_RECV_MS)) == pdTRUE) {
         const PacketHeader* hdr = (const PacketHeader*)it.data;
         if (hdr->packet_type == MEASUREMENTS) {
             if (!is_registered(it.src_mac)) register_device(it.src_mac, false);
@@ -99,7 +100,7 @@ bool DeviceToDeviceComms::recv(const unsigned int timeout, RxItem* output_item) 
 
 bool DeviceToDeviceComms::recv_ack(const unsigned int seq, const unsigned int timeout) {
     RxItem it;
-    while (xQueueReceive(rxQueueACK, &it, pdMS_TO_TICKS(timeout)) == pdTRUE) {
+    while (xQueueReceive(rxACKQueue, &it, pdMS_TO_TICKS(timeout)) == pdTRUE) {
         const ACKPacket* ack_packet = (const ACKPacket*)it.data;
         if (ack_packet->seq == seq) {
             return true;
@@ -183,7 +184,7 @@ bool DeviceToDeviceComms::send_raw(const uint8_t* data, size_t len, const uint8_
         return false;
     }
     uint32_t start = millis();
-    while (!sendDone && millis() - start < TIMEOUT_MS) delay(1);
+    while (!sendDone && millis() - start < TIMEOUT_SEND_MS) delay(1);
     Serial.printf("%i Bytes %s\n", len, sendOk ? "acked" : "NOT acked");
     return sendDone && sendOk;
 }
@@ -205,7 +206,7 @@ void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len) {
     if (hdr->packet_type == MEASUREMENTS) {// the first byte should always be packet type
         if (!validate_measurement_packet( *((const MeasurementPacket*)data), len)) {Serial.println("Received packet couldnt be validated"); return;}
     } else if (hdr->packet_type == ACK) {
-        xQueueSend(rxQueueACK, &item, 0); // add ACK packages to special queue
+        xQueueSend(rxACKQueue, &item, 0); // add ACK packages to special queue
         const ACKPacket* ack_packet = (const ACKPacket*)data;
         Serial.printf("Received ACK for packet_seq: %u\n", ack_packet->seq);
         return;
@@ -216,7 +217,7 @@ void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len) {
         // im gonna assume this function will be used for unknown formats at some point. So i wont return here.
     }
     
-    xQueueSend(rxQueue, &item, 0);
+    xQueueSend(rxUNACKEDQueue, &item, 0);
 }
 
 //////////////////////////////////////////////////////////////////////////// Extra function ////////////////////////////////////////////////////////////////////////////
@@ -225,11 +226,11 @@ uint8_t DeviceToDeviceComms::get_amount_devices_connect() {
 }
 
 uint8_t DeviceToDeviceComms::messages_waiting() {
-    return uxQueueMessagesWaiting(rxQueue);
+    return uxQueueMessagesWaiting(rxUNACKEDQueue);
 }
 
 bool DeviceToDeviceComms::has_message() {
-    return uxQueueMessagesWaiting(rxQueue) > 0;
+    return uxQueueMessagesWaiting(rxUNACKEDQueue) > 0;
 }
 
 void print_mac(const uint8_t *mac, bool line_end) {

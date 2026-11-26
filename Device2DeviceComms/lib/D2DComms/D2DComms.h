@@ -100,10 +100,9 @@ public:
     bool recv_ack(const unsigned int seq, const unsigned int timeout);
 
     /// @brief 
-    /// @param timeout Time in miliseconds to wait for packets
     /// @param output_array A reference to the array which gets the payload
     /// @return true on successfull, false otherwise
-    bool recv(const unsigned int timeout, RxItem* output_item);
+    bool recv(RxItem* output_item);
 
     /// @brief Simply adds the device to the communication list
     /// @param mac The mac address of the device to register
