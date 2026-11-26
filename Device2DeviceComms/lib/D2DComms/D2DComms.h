@@ -9,6 +9,7 @@
 /////// Packet and data structures///////
 enum : uint8_t { MEASUREMENTS = 1, ACK = 2 };
 
+
 typedef struct __attribute__((packed)) {
     unsigned long time; // either milis or micros depending on required resolution
     int16_t  acceleration[3];
@@ -42,8 +43,7 @@ typedef struct __attribute__((packed)) {
     unsigned int seq; // sequence number to acknowledge
 } ACKPacket;
 
-
-static constexpr size_t measurement_packet_size = sizeof(MeasurementPacket);
+static constexpr size_t MEASUREMENT_PACKET_SIZE = sizeof(MeasurementPacket);
 
 /////// Data stracture of packet received ///////
 struct RxItem { 
