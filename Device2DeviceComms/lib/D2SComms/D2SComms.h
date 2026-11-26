@@ -3,7 +3,7 @@
 #include "D2DComms.h"
 
 #define MAX_DEVICES_PER_WING 5
-#define LED_BUILTIN 15
+#define LED_PIN 15
 
 class DeviceToServerComms
 {
@@ -31,3 +31,5 @@ public:
     void register_wing_devices();
 };
 
+//////////////////////////////////// EXTRA FUNCTIONS ////////////////////////////////////
+int mac_index_in_list(const uint8_t (&list)[][6], int len, const uint8_t *mac);

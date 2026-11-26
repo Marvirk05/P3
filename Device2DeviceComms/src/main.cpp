@@ -59,7 +59,7 @@ void loop() {
   for(int i = 0; i < DEVICES_PER_WING; i++) {
     if (memcmp(this_wing_receivers[i],this_device_mac,6) == 0) {
       while(D2DComms.has_message()){
-        D2DComms.recv(100, &received_payload);
+        D2DComms.recv(&received_payload);
       }
     } else {
       delay(50);

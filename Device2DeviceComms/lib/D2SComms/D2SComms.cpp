@@ -1,59 +1,59 @@
-#include <Arduino.h>
-#include "D2SComms.h"
+// #include <Arduino.h>
+// #include "D2SComms.h"
 
-//////////////////////////////////////////////////////////////////////////// Variables ////////////////////////////////////////////////////////////////////////////
-QueueHandle_t sending_queue;
-
-
-//////////////////////////////////////////////////////////////////////////// Function declarations ////////////////////////////////////////////////////////////////////////////
-bool mac_in_list(const uint8_t (&list)[][6], const uint8_t (&mac)[6]);
+// //////////////////////////////////////////////////////////////////////////// Variables ////////////////////////////////////////////////////////////////////////////
+// QueueHandle_t sending_queue;
 
 
-//////////////////////////////////////////////////////////////////////////// Main class functions ////////////////////////////////////////////////////////////////////////////
-void DeviceToServerComms::begin(uint8_t (&wing_devices)[][6], uint8_t devices_on_wing) {
-    _D2DComms.begin();
-
-    if (devices_on_wing > MAX_DEVICES_PER_WING) {
-        Serial.printf("ERROR: More devices on wing than possible: %u, max is %u\n", devices_on_wing, MAX_DEVICES_PER_WING);
-        while(1) {digitalWrite(LED_BUILTIN, HIGH); delay(100); digitalWrite(LED_BUILTIN, LOW); delay(100);}
-    } else {
-        memcpy(_wing_devices, wing_devices, devices_on_wing*6);
-    }
-
-    WiFi.macAddress(_this_mac);
-
-    _self_index_on_wing = mac_index_in_list(wing_devices, devices_on_wing, _this_mac);
-    if (_self_index_on_wing) {
-        Serial.println("ERROR: Self was not included on wing!");
-        while(1) {digitalWrite(LED_BUILTIN, HIGH); delay(100); digitalWrite(LED_BUILTIN, LOW); delay(100);}
-    }
-
-    sending_queue = xQueueCreate(16, sizeof(MeasurementPacket)); // should not need to keep that many ACKs
-
-}
-
-void DeviceToServerComms::send_received_measurements_to_sending_queue() {
-    int packets_waiting = _D2DComms.messages_waiting();
-    RxItem it;
-    for(int i = 0; i < packets_waiting; i++) {
-        _D2DComms.recv(TIMEOUT);
-    }
-}
+// //////////////////////////////////////////////////////////////////////////// Function declarations ////////////////////////////////////////////////////////////////////////////
+// bool mac_in_list(const uint8_t (&list)[][6], const uint8_t (&mac)[6]);
 
 
-bool DeviceToServerComms::send_received_measurements() {
-    
-}
+// //////////////////////////////////////////////////////////////////////////// Main class functions ////////////////////////////////////////////////////////////////////////////
+// void DeviceToServerComms::begin(uint8_t (&wing_devices)[][6], uint8_t devices_on_wing) {
+//     _D2DComms.begin();
+
+//     if (devices_on_wing > MAX_DEVICES_PER_WING) {
+//         Serial.printf("ERROR: More devices on wing than possible: %u, max is %u\n", devices_on_wing, MAX_DEVICES_PER_WING);
+//         while(1) {digitalWrite(LED_PIN, HIGH); delay(100); digitalWrite(LED_PIN, LOW); delay(100);}
+//     } else {
+//         memcpy(_wing_devices, wing_devices, devices_on_wing*6);
+//     }
+
+//     WiFi.macAddress(_this_mac);
+
+//     _self_index_on_wing = mac_index_in_list(wing_devices, devices_on_wing, _this_mac);
+//     if (_self_index_on_wing) {
+//         Serial.println("ERROR: Self was not included on wing!");
+//         while(1) {digitalWrite(LED_PIN, HIGH); delay(100); digitalWrite(LED_PIN, LOW); delay(100);}
+//     }
+
+//     sending_queue = xQueueCreate(16, sizeof(MeasurementPacket)); // should not need to keep that many ACKs
+
+// }
+
+// // void DeviceToServerComms::send_received_measurements_to_sending_queue() {
+// //     int packets_waiting = _D2DComms.messages_waiting();
+// //     RxItem it;
+// //     for(int i = 0; i < packets_waiting; i++) {
+// //         _D2DComms.recv(TIMEOUT);
+// //     }
+// // }
+
+
+// bool DeviceToServerComms::send_received_measurements() {
+
+// }
 
 
 
-//////////////// Extra functions ////////////////
-int mac_index_in_list(const uint8_t (&list)[][6], int len, const uint8_t *mac) {
-    for (int i = 0; i < len; i++) {
-        if (memcmp(list[i], mac, 6) == 0) {
-            return i;
-        }
-    }
-    return -1;
-}
+// //////////////// Extra functions ////////////////
+// int mac_index_in_list(const uint8_t (&list)[][6], int len, const uint8_t *mac) {
+//     for (int i = 0; i < len; i++) {
+//         if (memcmp(list[i], mac, 6) == 0) {
+//             return i;
+//         }
+//     }
+//     return -1;
+// }
 

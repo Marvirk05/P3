@@ -2,22 +2,11 @@
 #include <Arduino.h>
 #include "D2DComms.h"
 
-const uint32_t TIMEOUT_RECV_MS = 200;
-const uint32_t TIMEOUT_SEND_MS = 200;
-const uint32_t TIMEOUT_RECV_ACK_MS = 200;
-constexpr uint32_t TIMEOUT_SEND_ACK_MS = TIMEOUT_RECV_ACK_MS+100;
-
 volatile bool sendDone = false, sendOk = false;
-void onSent(const wifi_tx_info_t *info, esp_now_send_status_t status);
-void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len);
 QueueHandle_t rxACKEDQueue;
 QueueHandle_t rxUNACKEDQueue;
 QueueHandle_t rxACKQueue;
 QueueHandle_t txUNACKEDQueue;
-void print_mac(const uint8_t *mac, bool line_end = true);
-void print_packet(const MeasurementPacket &p);
-void print_measurement(const Measurement &p);
-bool validate_measurement_packet(const MeasurementPacket& packet, const int len);
 
 //////////////////////////////////////////////////////////////////////////// INITIALIZATION ////////////////////////////////////////////////////////////////////////////
 bool DeviceToDeviceComms::begin() {
@@ -79,7 +68,6 @@ bool DeviceToDeviceComms::register_device(const uint8_t *mac, bool freeze_on_fai
 bool DeviceToDeviceComms::recv(RxItem* output_item) {
     RxItem it;
     if (xQueueReceive(rxUNACKEDQueue, &it, pdMS_TO_TICKS(TIMEOUT_RECV_MS)) == pdTRUE) {
-        const PacketHeader* hdr = (const PacketHeader*)it.data;
         Serial.println("Received:");
         print_packet((const MeasurementPacket&)(*it.data));
         memcpy(output_item,&it, sizeof(RxItem));
@@ -268,7 +256,11 @@ bool validate_measurement_packet(const MeasurementPacket& packet, const int len)
     return true;
 }
 
-static void send_ack_nonblocking(unsigned int acked_seq, const uint8_t* dst) {
+const uint8_t* DeviceToDeviceComms::get_this_mac() {
+    return _this_mac;
+}
+
+void send_ack_nonblocking(unsigned int acked_seq, const uint8_t* dst) {
     if (!esp_now_is_peer_exist(dst)) {
         DeviceToDeviceComms::register_device(dst, false);
     }

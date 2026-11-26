@@ -6,6 +6,11 @@
 #include <initializer_list>
 #include <stdint.h>
 
+const uint32_t TIMEOUT_RECV_MS = 200;
+const uint32_t TIMEOUT_SEND_MS = 200;
+const uint32_t TIMEOUT_RECV_ACK_MS = 200;
+constexpr uint32_t TIMEOUT_SEND_ACK_MS = TIMEOUT_RECV_ACK_MS+100;
+
 /////// Packet and data structures///////
 enum : uint8_t { MEASUREMENTS = 1, ACK = 2};
 
@@ -60,7 +65,7 @@ struct RxItem {
 class DeviceToDeviceComms
 {
 private:
-    static uint8_t _this_mac[6];
+    static inline uint8_t _this_mac[6] = {0};
     static inline uint8_t _devices_connected = 2;
     static inline unsigned int seq = 0;
 public:
@@ -128,3 +133,13 @@ public:
     static bool has_message();
 };
 
+//////////////////////////////////// CALLBACKS ////////////////////////////////////
+void onSent(const wifi_tx_info_t *info, esp_now_send_status_t status);
+void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len);
+
+//////////////////////////////////// EXTRA FUNCTIONS ////////////////////////////////////
+void print_mac(const uint8_t *mac, bool line_end = true);
+void print_packet(const MeasurementPacket &p);
+void print_measurement(const Measurement &p);
+bool validate_measurement_packet(const MeasurementPacket& packet, const int len);
+void send_ack_nonblocking(unsigned int acked_seq, const uint8_t* dst);
