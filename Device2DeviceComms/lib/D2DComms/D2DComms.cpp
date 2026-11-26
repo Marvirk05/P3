@@ -4,7 +4,6 @@
 
 volatile bool sendDone = false, sendOk = false;
 QueueHandle_t rxACKEDQueue;
-QueueHandle_t rxUNACKEDQueue;
 QueueHandle_t rxACKQueue;
 QueueHandle_t txUNACKEDQueue;
 
@@ -30,10 +29,8 @@ bool DeviceToDeviceComms::begin() {
     esp_now_register_send_cb(onSent);
     esp_now_register_recv_cb(onRecv);
 
-    rxUNACKEDQueue = xQueueCreate(32, sizeof(RxItem)); // enough to hold 300 measurement packets
+    rxACKEDQueue = xQueueCreate(32, sizeof(RxItem)); // enough to hold 300 measurement packets
     rxACKQueue = xQueueCreate(16, sizeof(RxItem)); // should not need to keep that many ACKs
-    rxACKEDQueue = xQueueCreate(16, sizeof(MeasurementPacket)); // a small send buffer for veryfying
-
     return true;
 }
  
@@ -67,7 +64,7 @@ bool DeviceToDeviceComms::register_device(const uint8_t *mac, bool freeze_on_fai
 //////////////////////////////////////////////////////////////////////////// SEND/RECEIVE ////////////////////////////////////////////////////////////////////////////
 bool DeviceToDeviceComms::recv(RxItem* output_item) {
     RxItem it;
-    if (xQueueReceive(rxUNACKEDQueue, &it, pdMS_TO_TICKS(TIMEOUT_RECV_MS)) == pdTRUE) {
+    if (xQueueReceive(rxACKEDQueue, &it, pdMS_TO_TICKS(TIMEOUT_RECV_MS)) == pdTRUE) {
         Serial.println("Received:");
         print_packet((const MeasurementPacket&)(*it.data));
         memcpy(output_item,&it, sizeof(RxItem));
@@ -201,7 +198,7 @@ void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len) {
         // im gonna assume this function will be used for unknown formats at some point. So i wont return here.
     }
     
-    xQueueSend(rxUNACKEDQueue, &item, 0);
+    xQueueSend(rxACKEDQueue, &item, 0);
     send_ack_nonblocking(hdr->seq, info->src_addr); // ack automatically after received and queued
 }
 
@@ -211,11 +208,11 @@ uint8_t DeviceToDeviceComms::get_amount_devices_connect() {
 }
 
 uint8_t DeviceToDeviceComms::messages_waiting() {
-    return uxQueueMessagesWaiting(rxUNACKEDQueue);
+    return uxQueueMessagesWaiting(rxACKEDQueue);
 }
 
 bool DeviceToDeviceComms::has_message() {
-    return uxQueueMessagesWaiting(rxUNACKEDQueue) > 0;
+    return uxQueueMessagesWaiting(rxACKEDQueue) > 0;
 }
 
 void print_mac(const uint8_t *mac, bool line_end) {

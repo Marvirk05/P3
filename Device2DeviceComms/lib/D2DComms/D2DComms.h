@@ -1,3 +1,7 @@
+/*
+Library for allowing Device to Device communication in an ESP32 Setup, NOT GENERAL PURPOSE unless packet structure is changed.
+*/
+
 #pragma once
 #include <Arduino.h>
 #include "ESP32_NOW_Serial.h"
@@ -78,12 +82,12 @@ public:
     // initialization function
     static bool begin();
 
-    /// @param p message of payload type
+    /// @param p message of Measurement type
     /// @param receiverMac Mac address of the receiver given in an array of length 6 with `uint8_t` type bytes
     /// @return true if the receiving end PHY acked, false if error occured and operation failed.
     static bool send_to(const Measurement& p, const uint8_t* receiverMac);
 
-    /// @param p Pointer to first payload in array
+    /// @param p Pointer to first measurement in array
     /// @param count Amount of paylaods to send
     /// @param receiverMac The mac address of the device we are sending to.
     /// @return true if the receiving end PHY acked, false if error occured and operation failed.

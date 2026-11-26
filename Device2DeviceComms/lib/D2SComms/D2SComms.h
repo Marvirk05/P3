@@ -24,7 +24,7 @@ public:
 
     bool send();
 
-    bool send_received_measurements();
+    bool send_messages_in_queue();
 
     bool recv();
 
