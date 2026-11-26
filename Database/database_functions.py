@@ -47,6 +47,7 @@ def add_multipe_measurements(sensor_id: int, measurements: list[dict]):
     """
     # Kan være den skal laves lidt om så den fungerer bedre sammen med 'add_measurement'
     # Evt. skal den laves så den selv tilføjer timestamps
+    
     db.session.add_all(Measurement(sensor_id=sensor_id, **measurement) for measurement in measurements)
     commit()
     return
@@ -105,6 +106,7 @@ def get_measurements(sensor_id: int, start: datetime | None = None, end: datetim
     
     If end & start == None, timeinterval is the last hour. If end == None, picks datetime.now()
     """
+    
     if end == None:
         end = datetime.now()
     if start == None:
@@ -120,6 +122,28 @@ def get_measurements(sensor_id: int, start: datetime | None = None, end: datetim
     )
 
     return db.session.execute(query).all() # Kan tilføje .scalars() for at få hvert element for sig, og altså ikke i en tuple
+
+def get_sine_parameters(sensor_id: int, start: datetime | None = None, end: datetime | None = None, limit: int | None = 1000):
+    """Returns a tuple of sine parameters in a given time interval
+
+    If end & start == None, timeinterval is the last hour. If end == None, picks datetime.now()
+    """
+    
+    if end == None:
+            end = datetime.now()
+    if start == None:
+        start = end - timedelta(hours=1)
+
+    query = (
+        sql.select(SineParameters.amplitude, SineParameters.angular_frequency, SineParameters.phase, SineParameters.k)
+        .where(SineParameters.sensor_id == sensor_id)
+        .where(SineParameters.timestamp >= start)
+        .where(SineParameters.timestamp < end)
+        .order_by(SineParameters.timestamp)
+        .limit(limit)
+    )
+
+    return db.session.execute(query).all()
 
 def get_latest_measurement(sensor_id: int): # Timestamp giver år, måned, dag, time, min, sek, ms (skal måske laves lidt pænere)
     query = (
@@ -147,6 +171,7 @@ def find_low_battery(threshold: float, max_age: timedelta | None = None):
 
     max_age: If given, only readings newer than this are considered. Sensors without a reading in that period are left out.
     """
+    
     latest_query = sql.select(BatteryPercentage.sensor_id, sql.func.max(BatteryPercentage.timestamp).label('latest'))
 
     if max_age is not None:
@@ -166,6 +191,7 @@ def find_low_battery(threshold: float, max_age: timedelta | None = None):
 def get_errors(sensor_id: int, start: datetime | None = None, end: datetime | None = None):
     """Returns errors in a given time period (last 24 hours if empty)
     """
+    
     if end == None:
             end = datetime.now()
     if start == None:
