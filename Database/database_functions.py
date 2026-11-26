@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta
 import sqlalchemy as sql
 from sqlalchemy.exc import SQLAlchemyError
-from database_specification import BatteryPercentage, Blade, Error, Event, Measurement, Sensor, db
+from database_specification import BatteryPercentage, Blade, Error, Event, Measurement, Sensor, SineParameters, db
 
 def commit():
     try:
@@ -49,6 +49,21 @@ def add_multipe_measurements(sensor_id: int, measurements: list[dict]):
     # Evt. skal den laves så den selv tilføjer timestamps
     db.session.add_all(Measurement(sensor_id=sensor_id, **measurement) for measurement in measurements)
     commit()
+    return
+
+def add_sine_parameters(sensor_id: int, amplitude: float, angular_frequency: float, phase: float, k: float, timestamp: datetime | None = None):
+    sample = SineParameters(
+        timestamp=timestamp or datetime.now(),
+        sensor_id=sensor_id,
+        amplitude=amplitude,
+        angular_frequency=angular_frequency,
+        phase=phase,
+        k=k
+    )
+
+    db.session.add(sample)
+    commit()
+    return sample
 
 def add_battery_reading(sensor_id: int, percent: float, voltage: float, timestamp: datetime | None = None):
     reading = BatteryPercentage(
