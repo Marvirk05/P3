@@ -45,7 +45,7 @@ def add_measurement(sensor_id: int, accel_x: float, accel_y: float, accel_z: flo
     commit()
     return measurement
 
-def add_multipe_measurements(sensor_id: int, measurements: list[dict]):
+def add_multiple_measurements(sensor_id: int, measurements: list[dict]):
     """Requires that each entry in 'measurements' is a dictionary with the keys 'timestamp', 'accel_x', 'accel_y', 'accel_z'
     """
     # Kan være den skal laves lidt om så den fungerer bedre sammen med 'add_measurement'
@@ -73,17 +73,18 @@ def add_battery_reading(sensor_id: int, percent: float, voltage: float, timestam
     reading = BatteryPercentage(
         timestamp=timestamp or datetime.now(),
         sensor_id=sensor_id,
-        percent=percent,
-        voltage=voltage
+        battery=percent,
+        # voltage=voltage
     )
 
     db.session.add(reading)
     commit()
     return reading
 
-def add_error(timestamp: datetime, error: str, error_description: str):
+def add_error(sensor_id: int, error: str, error_description: str, timestamp: datetime | None = None):
     entry = Error(
         timestamp=timestamp or datetime.now(),
+        sensor_id=sensor_id,
         error=error,
         error_description=error_description
     )
@@ -93,7 +94,7 @@ def add_error(timestamp: datetime, error: str, error_description: str):
     return entry
 
 
-def add_event(timestamp: datetime, blade_id: int, blade_status: str):
+def add_event(blade_id: int, blade_status: str, timestamp: datetime | None = None):
     entry = Event(
         timestamp=timestamp or datetime.now(),
         blade_id=blade_id,
@@ -101,7 +102,7 @@ def add_event(timestamp: datetime, blade_id: int, blade_status: str):
     )
 
     db.session.add(entry)
-    commit
+    commit()
     return entry
 
 def get_measurements(sensor_id: int, start: datetime | None = None, end: datetime | None = None, limit: int | None = 1000):
@@ -110,13 +111,13 @@ def get_measurements(sensor_id: int, start: datetime | None = None, end: datetim
     If end & start == None, timeinterval is the last hour. If end == None, picks datetime.now()
     """
     
-    if end == None:
+    if end is None:
         end = datetime.now()
-    if start == None:
+    if start is None:
         start = end - timedelta(hours=1)
     
     query = (
-        sql.select(Measurement.accel_x, Measurement.accel_y, Measurement.accel_z)
+        sql.select(Measurement.timestamp, Measurement.accel_x, Measurement.accel_y, Measurement.accel_z)
         .where(Measurement.sensor_id == sensor_id)
         .where(Measurement.timestamp >= start)
         .where(Measurement.timestamp < end)
@@ -138,7 +139,7 @@ def get_sine_parameters(sensor_id: int, start: datetime | None = None, end: date
         start = end - timedelta(hours=1)
 
     query = (
-        sql.select(SineParameters.amplitude, SineParameters.angular_frequency, SineParameters.phase, SineParameters.k)
+        sql.select(SineParameters.timestamp, SineParameters.amplitude, SineParameters.angular_frequency, SineParameters.phase, SineParameters.k)
         .where(SineParameters.sensor_id == sensor_id)
         .where(SineParameters.timestamp >= start)
         .where(SineParameters.timestamp < end)
@@ -195,9 +196,9 @@ def get_errors(sensor_id: int, start: datetime | None = None, end: datetime | No
     """Returns errors in a given time period (last 24 hours if empty)
     """
     
-    if end == None:
+    if end is None:
             end = datetime.now()
-    if start == None:
+    if start is None:
         start = end - timedelta(hours=24)
 
     query = (
@@ -211,9 +212,9 @@ def get_errors(sensor_id: int, start: datetime | None = None, end: datetime | No
     return db.session.execute(query).all()
 
 def get_events(blade_id: int, start: datetime | None = None, end: datetime | None = None):
-    if end == None:
+    if end is None:
             end = datetime.now()
-    if start == None:
+    if start is None:
         start = end - timedelta(hours=1)
 
     query = (
