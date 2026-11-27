@@ -24,12 +24,13 @@ bool DeviceToDeviceComms::begin() {
 
     WiFi.macAddress(_this_mac);
 
+    rxACKEDQueue = xQueueCreate(32, sizeof(RxItem)); // enough to hold 32 measurement packets
+    rxACKQueue = xQueueCreate(16, sizeof(RxItem)); // should not need to keep that many ACKs
+
     if (esp_now_init() != ESP_OK) { Serial.println("esp_now_init failed"); while (true) delay(1000); }
     esp_now_register_send_cb(onSent);
     esp_now_register_recv_cb(onRecv);
 
-    rxACKEDQueue = xQueueCreate(32, sizeof(RxItem)); // enough to hold 300 measurement packets
-    rxACKQueue = xQueueCreate(16, sizeof(RxItem)); // should not need to keep that many ACKs
     return true;
 }
  
@@ -212,8 +213,9 @@ void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len) {
         // im gonna assume this function will be used for unknown formats at some point. So i wont return here.
     }
     
-    xQueueSend(rxACKEDQueue, &item, 0);
-    send_ack_nonblocking(hdr->seq, info->src_addr); // ack automatically after received and queued
+    if (xQueueSend(rxACKEDQueue, &item, 0) == pdTRUE) { // should only fail if queue is full however we cant ACK a dropped packet
+        send_ack_nonblocking(hdr->seq, info->src_addr); // ack automatically after received and successfully queued
+    }
 }
 
 //////////////////////////////////////////////////////////////////////////// Extra function ////////////////////////////////////////////////////////////////////////////

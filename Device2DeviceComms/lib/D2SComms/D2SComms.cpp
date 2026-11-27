@@ -32,8 +32,9 @@ void DeviceToServerComms::send_received_measurements_to_sending_queue() {
     int packets_waiting = _D2DComms.messages_waiting();
     RxItem it;
     for(int i = 0; i < packets_waiting; i++) {
+        if (uxQueueSpacesAvailable(sending_queue) == 0) {Serial.println("sending_queue full cant add more messages"); return;}
         if (_D2DComms.recv(&it)) {
-            xQueueSend(sending_queue, it.data, pdMS_TO_TICKS(TIMEOUT_RECV_MS)); // add item to sending queue
+            while (xQueueSend(sending_queue, it.data, pdMS_TO_TICKS(TIMEOUT_RECV_MS)) == pdFALSE) {Serial.println("Failed to add to sending_queue");} // might cause a deadlock but we cant risk dropping a packet.
         }
     }
 }
@@ -50,8 +51,8 @@ bool DeviceToServerComms::send_messages_in_queue() {
     bool succeded;
     MeasurementPacket packet;
 
-    while(uxQueueMessagesWaiting(sending_queue) > 0) {
-        if (xQueueReceive(sending_queue, &packet, pdMS_TO_TICKS(50)) == pdFALSE) {return false;} // just fail if we cant fetch from queue
+    while(xQueuePeek(sending_queue, &packet, 0) == pdTRUE) {
+        
         for(uint8_t attempts = 0; attempts < SEND_ATTEMPTS_BEFORE_GIVING_UP_PATH; attempts++) {
             if (!_D2DComms.send_to(packet, get_length_measurement_packet(packet), _wing_devices[path_index])) {succeded = false; continue;} 
             else {succeded = true; break;}
@@ -61,10 +62,8 @@ bool DeviceToServerComms::send_messages_in_queue() {
             continue;
         }
 
-        if(!succeded) { // if failed despite trying multiple paths just give up
-            xQueueSendToFront(sending_queue, &packet, pdMS_TO_TICKS(50)); // add back to queue so packet isnt just lost
-            return false;
-        }
+        if(!succeded) {return false;}  // if failed despite trying multiple paths just give up
+        else {xQueueReceive(sending_queue, &packet, pdMS_TO_TICKS(50));} // remove packet from queue now that it has been sent
     }
     return true;
 }
