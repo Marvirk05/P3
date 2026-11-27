@@ -2,18 +2,23 @@
 #include "D2SComms.h"
 
 //////////////////////////////////////////////////////////////////////////// Variables ////////////////////////////////////////////////////////////////////////////
-QueueHandle_t sending_queue;
+
+static QueueHandle_t sending_queue;
 
 
 //////////////////////////////////////////////////////////////////////////// Main class functions ////////////////////////////////////////////////////////////////////////////
+
 void DeviceToServerComms::begin(uint8_t (&wing_devices)[][6], uint8_t devices_on_wing) {
     _D2DComms.begin();
+
+    pinMode(LED_PIN, OUTPUT);
 
     if (devices_on_wing > MAX_DEVICES_PER_WING) {
         Serial.printf("ERROR: More devices on wing than possible: %u, max is %u\n", devices_on_wing, MAX_DEVICES_PER_WING);
         while(1) {digitalWrite(LED_PIN, HIGH); delay(100); digitalWrite(LED_PIN, LOW); delay(100);}
     } else {
         memcpy(_wing_devices, wing_devices, devices_on_wing*6);
+        _devices_on_wing = devices_on_wing;
     }
 
     WiFi.macAddress(_this_mac);
@@ -24,7 +29,11 @@ void DeviceToServerComms::begin(uint8_t (&wing_devices)[][6], uint8_t devices_on
         while(1) {digitalWrite(LED_PIN, HIGH); delay(100); digitalWrite(LED_PIN, LOW); delay(100);}
     }
 
-    sending_queue = xQueueCreate(16, sizeof(MeasurementPacket)); // should not need to keep that many ACKs
+    sending_queue = xQueueCreate(32, sizeof(MeasurementPacket)); // Might need a larger buffer
+    if (sending_queue == NULL) { // if queue cant be created
+        Serial.println("ERROR: could not create sending_queue (out of heap)");
+        while (1) { digitalWrite(LED_PIN, HIGH); delay(100); digitalWrite(LED_PIN, LOW); delay(100); }
+    }
 
 }
 
@@ -48,22 +57,31 @@ bool DeviceToServerComms::send_messages_in_queue() {
     }
 
     int path_index = _self_index_on_wing-1;
-    bool succeded;
+    bool succeded = false;
     MeasurementPacket packet;
 
     while(xQueuePeek(sending_queue, &packet, 0) == pdTRUE) {
-        
+        ////////// SENDING //////////
         for(uint8_t attempts = 0; attempts < SEND_ATTEMPTS_BEFORE_GIVING_UP_PATH; attempts++) {
             if (!_D2DComms.send_to(packet, get_length_measurement_packet(packet), _wing_devices[path_index])) {succeded = false; continue;} 
             else {succeded = true; break;}
         }
+
+        ////////// ERROR HANDLING //////////
         if(!succeded && path_index > max(_self_index_on_wing-PATH_TRIES_BEFORE_GIVING_UP, 0)) { // if other paths are available
             path_index--;
             continue;
         }
 
-        if(!succeded) {return false;}  // if failed despite trying multiple paths just give up
-        else {xQueueReceive(sending_queue, &packet, pdMS_TO_TICKS(50));} // remove packet from queue now that it has been sent
+        if(!succeded && failed_on_same_packet_last_time) {
+            xQueueReceive(sending_queue, &packet, pdMS_TO_TICKS(50)); // just remove packet it has been given numerous attempts.
+            failed_on_same_packet_last_time = false;
+            return false;
+        }
+
+        ////////// TERMINATION //////////
+        if(!succeded) {failed_on_same_packet_last_time = true; return false;}  // if failed despite trying multiple paths just give up
+        else {xQueueReceive(sending_queue, &packet, pdMS_TO_TICKS(50)); failed_on_same_packet_last_time = false;} // remove packet from queue now that it has been sent
     }
     return true;
 }

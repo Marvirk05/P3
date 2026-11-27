@@ -3,7 +3,6 @@
 #include "D2DComms.h"
 
 #define MAX_DEVICES_PER_WING 5
-#define LED_PIN 15
 #define SEND_ATTEMPTS_BEFORE_GIVING_UP_PATH 3
 #define PATH_TRIES_BEFORE_GIVING_UP 2
 
@@ -13,10 +12,9 @@ private:
     DeviceToDeviceComms _D2DComms = DeviceToDeviceComms();
     uint8_t _wing_devices[MAX_DEVICES_PER_WING][6]; // allow a maximum of 5 devices on a wing
     uint8_t _devices_on_wing = 0;
-    uint8_t _current_highest_prio_device;
     int8_t _self_index_on_wing;
     uint8_t _this_mac[6];
-
+    bool failed_on_same_packet_last_time = false;
     void send_received_measurements_to_sending_queue();
 public:
     /// @brief The function to initialize DeviceToServerComms.

@@ -10,23 +10,24 @@ Library for allowing Device to Device communication in an ESP32 Setup, NOT GENER
 #include <initializer_list>
 #include <stdint.h>
 
+#define LED_PIN 15
+
 const uint32_t TIMEOUT_RECV_MS = 200;
-const uint32_t TIMEOUT_SEND_MS = 200;
-const uint32_t TIMEOUT_RECV_ACK_MS = 200;
-constexpr uint32_t TIMEOUT_SEND_ACK_MS = TIMEOUT_RECV_ACK_MS+100;
+const uint32_t TIMEOUT_SEND_MS = 100;
+const uint32_t TIMEOUT_RECV_ACK_MS = 50;
 
 /////// Packet and data structures///////
 enum : uint8_t { MEASUREMENTS = 1, ACK = 2};
 
 
 typedef struct __attribute__((packed)) {
-    unsigned long time; // either milis or micros depending on required resolution
+    uint32_t time; // either milis or micros depending on required resolution
     int16_t  acceleration[3];
     uint8_t battery_percent;
 } Measurement;
 
 typedef struct __attribute__((packed)) {
-    unsigned int seq;
+    uint32_t seq;
     uint8_t packet_type;
     uint8_t original_src[6];
     bool send_towards_server; // whether to send down the chain or up the chain.
@@ -49,7 +50,7 @@ typedef struct __attribute__((packed)) {
 
 typedef struct __attribute__((packed)) {
     PacketHeader header; // we shouldnt ever need more than a byte to describe this
-    unsigned int seq; // sequence number to acknowledge
+    uint32_t seq; // sequence number to acknowledge
 } ACKPacket;
 
 static constexpr size_t MEASUREMENT_PACKET_SIZE = sizeof(MeasurementPacket);
@@ -70,11 +71,11 @@ class DeviceToDeviceComms
 {
 private:
     static inline uint8_t _this_mac[6] = {0};
-    static inline uint8_t _devices_connected = 2;
-    static inline unsigned int seq = 0;
+    static inline uint8_t _devices_connected = 0;
+    static inline uint32_t seq = 0;
 public:
     // technically better if these were private but nah thats annoying
-    static volatile inline unsigned int ack_seq = 0;
+    static volatile inline uint32_t ack_seq = 0;
     static volatile inline int ack_sends_in_flight = 0;
 
     static const uint8_t* get_this_mac();
@@ -98,21 +99,21 @@ public:
     /// @param len The amount of bytes to send, MUST BE SMALLER THAN ESP_NOW_MAX_DATA_LEN.
     /// @param mac The mac address to send to
     /// @return true if the receiving end PHY acked, false if error occured and operation failed.
-    static bool send_raw(const uint8_t* data, size_t len, const uint8_t* mac, unsigned long timeout = TIMEOUT_SEND_MS);
+    static bool send_raw(const uint8_t* data, size_t len, const uint8_t* mac, uint32_t timeout = TIMEOUT_SEND_MS);
 
     // convenience function allows inserting lists of payloads directly
     static bool send_to(std::initializer_list<Measurement> payloads, const uint8_t* receiverMac);
 
     /// @brief Necessary for passing packets along. Note that the packet wont be updated at all, not even seq.
-    static bool send_to(MeasurementPacket packet, int packet_length, const uint8_t* mac);
+    static bool send_to(const MeasurementPacket& packet, int packet_length, const uint8_t* mac);
 
     /// @brief Simply sends an ack packet to a mac address.
     /// @param seq The packet getting acknowledged
     /// @param receiverMac The receivers mac
     /// @return Whether the packet got accepted by receivers radio
-    static bool send_ack(const unsigned int seq, const uint8_t* receiverMac);
+    static bool send_ack(const uint32_t seq, const uint8_t* receiverMac);
 
-    static bool recv_ack(const unsigned int seq, const unsigned int timeout);
+    static bool recv_ack(const uint32_t seq, const uint32_t timeout);
 
     /// @brief 
     /// @param output_array A reference to the array which gets the payload
@@ -149,5 +150,5 @@ void print_mac(const uint8_t *mac, bool line_end = true);
 void print_packet(const MeasurementPacket &p);
 void print_measurement(const Measurement &p);
 bool validate_measurement_packet(const MeasurementPacket& packet, const int len);
-void send_ack_nonblocking(unsigned int acked_seq, const uint8_t* dst);
+void send_ack_nonblocking(uint32_t acked_seq, const uint8_t* dst);
 int get_length_measurement_packet(MeasurementPacket p);

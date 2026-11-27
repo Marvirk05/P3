@@ -2,11 +2,12 @@
 #include <Arduino.h>
 #include "D2DComms.h"
 
-volatile bool sendDone = false, sendOk = false;
-QueueHandle_t rxACKEDQueue;
-QueueHandle_t rxACKQueue;
+static volatile bool sendDone = false, sendOk = false;
+static QueueHandle_t rxACKEDQueue;
+static QueueHandle_t rxACKQueue;
 
 //////////////////////////////////////////////////////////////////////////// INITIALIZATION ////////////////////////////////////////////////////////////////////////////
+
 bool DeviceToDeviceComms::begin() {
     if (Serial) {
         Serial.println("Serial detected setting timeout to 0ms");
@@ -26,6 +27,15 @@ bool DeviceToDeviceComms::begin() {
 
     rxACKEDQueue = xQueueCreate(32, sizeof(RxItem)); // enough to hold 32 measurement packets
     rxACKQueue = xQueueCreate(16, sizeof(RxItem)); // should not need to keep that many ACKs
+    if (rxACKEDQueue == NULL) { // if queue cant be created
+        Serial.println("ERROR: could not create rxACKEDQueue (out of heap)");
+        while (1) { digitalWrite(LED_PIN, HIGH); delay(100); digitalWrite(LED_PIN, LOW); delay(100); }
+    }
+    if (rxACKQueue == NULL) { // if queue cant be created
+        Serial.println("ERROR: could not create rxACKQueue (out of heap)");
+        while (1) { digitalWrite(LED_PIN, HIGH); delay(100); digitalWrite(LED_PIN, LOW); delay(100); }
+    }
+
 
     if (esp_now_init() != ESP_OK) { Serial.println("esp_now_init failed"); while (true) delay(1000); }
     esp_now_register_send_cb(onSent);
@@ -35,6 +45,7 @@ bool DeviceToDeviceComms::begin() {
 }
  
 //////////////////////////////////////////////////////////////////////////// REGISTRATION ////////////////////////////////////////////////////////////////////////////
+
 bool DeviceToDeviceComms::is_registered(const uint8_t mac[6]) {
     return esp_now_is_peer_exist(mac);
 }
@@ -62,6 +73,7 @@ bool DeviceToDeviceComms::register_device(const uint8_t *mac, bool freeze_on_fai
 }
 
 //////////////////////////////////////////////////////////////////////////// SEND/RECEIVE ////////////////////////////////////////////////////////////////////////////
+
 bool DeviceToDeviceComms::recv(RxItem* output_item) {
     RxItem it;
     if (xQueueReceive(rxACKEDQueue, &it, pdMS_TO_TICKS(TIMEOUT_RECV_MS)) == pdTRUE) {
@@ -75,7 +87,7 @@ bool DeviceToDeviceComms::recv(RxItem* output_item) {
     }
 }
 
-bool DeviceToDeviceComms::recv_ack(const unsigned int seq, const unsigned int timeout) {
+bool DeviceToDeviceComms::recv_ack(const uint32_t seq, const uint32_t timeout) {
     RxItem it;
     while (xQueueReceive(rxACKQueue, &it, pdMS_TO_TICKS(timeout)) == pdTRUE) {
         const ACKPacket* ack_packet = (const ACKPacket*)it.data;
@@ -84,21 +96,6 @@ bool DeviceToDeviceComms::recv_ack(const unsigned int seq, const unsigned int ti
         }
     }
     return false;
-}
-
-bool DeviceToDeviceComms::send_ack(const unsigned int seq, const uint8_t* receiverMac) {
-    ACKPacket packet;
-    memcpy(packet.header.original_src, _this_mac, 6);
-    packet.header.packet_type = ACK;
-    packet.header.send_towards_server = false; // doesnt actually matter
-    packet.header.seq = ack_seq; // shouldnt matter but just in case i use it later.
-    packet.seq = seq; // packet that is ACKED
-    ack_seq += 1;
-    if (!send_raw((uint8_t*)&packet, sizeof(ACKPacket), receiverMac)) {
-            return false; // if not radio ACKED
-    } else {
-        return true; // if radio ACKED
-    }
 }
 
 bool DeviceToDeviceComms::send_to(const Measurement& p, const uint8_t* receiverMac) {
@@ -146,7 +143,7 @@ bool DeviceToDeviceComms::send_to(const Measurement* payloads, const size_t coun
     return true; // all packets were sent successfully
 }
 
-bool DeviceToDeviceComms::send_to(MeasurementPacket packet, int packet_length, const uint8_t* mac) {
+bool DeviceToDeviceComms::send_to(const MeasurementPacket& packet, int packet_length, const uint8_t* mac) {
     if(memcmp(mac, _this_mac,6) == 0 ) {Serial.println("Warning: Attempted to send message to self, cancelled operation."); return true;} // lets say nothing went wrong
     // checking if device is registered
     if (!is_registered(mac)) {
@@ -177,11 +174,12 @@ bool DeviceToDeviceComms::send_raw(const uint8_t* data, size_t len, const uint8_
     }
     uint32_t start = millis();
     while (!sendDone && millis() - start < timeout) delay(1);
-    Serial.printf("%i Bytes %s\n", len, sendOk ? "acked" : "NOT acked");
+    Serial.printf("%u Bytes %s\n", len, sendOk ? "acked" : "NOT acked");
     return sendDone && sendOk;
 }
 
 //////////////////////////////////////////////////////////////////////////// CALLBACKS ////////////////////////////////////////////////////////////////////////////
+
 void onSent(const wifi_tx_info_t *info, esp_now_send_status_t status) {
     if (DeviceToDeviceComms::ack_sends_in_flight > 0) {   // this callback belongs to an ACK, not to send_raw()
         DeviceToDeviceComms::ack_sends_in_flight--;
@@ -202,15 +200,16 @@ void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len) {
     if (hdr->packet_type == MEASUREMENTS) {// the first byte should always be packet type
         if (!validate_measurement_packet( *((const MeasurementPacket*)data), len)) {Serial.println("Received packet couldnt be validated"); return;}
     } else if (hdr->packet_type == ACK) {
+        if(len < sizeof(ACKPacket)) {Serial.println("Received invalid ACK packet."); return;} // ACK Packet is invalid
         xQueueSend(rxACKQueue, &item, 0); // add ACK packages to special queue
         const ACKPacket* ack_packet = (const ACKPacket*)data;
         Serial.printf("Received ACK for packet_seq: %u\n", ack_packet->seq);
         return;
     } else {
         Serial.print("Payload received is of unknown format: ");
-        for(int i = 0; i < len; i++) {Serial.print(data[i]);} 
+        for(int i = 0; i < len; i++) {Serial.print(data[i], HEX); Serial.print(' ');} 
         Serial.print('\n');
-        // im gonna assume this function will be used for unknown formats at some point. So i wont return here.
+        return; // not gonna allow unknown format, if another format is needed then add it.
     }
     
     if (xQueueSend(rxACKEDQueue, &item, 0) == pdTRUE) { // should only fail if queue is full however we cant ACK a dropped packet
@@ -219,6 +218,7 @@ void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len) {
 }
 
 //////////////////////////////////////////////////////////////////////////// Extra function ////////////////////////////////////////////////////////////////////////////
+
 uint8_t DeviceToDeviceComms::get_amount_devices_connect() {
     return _devices_connected;
 }
@@ -264,8 +264,9 @@ bool validate_measurement_packet(const MeasurementPacket& packet, const int len)
     constexpr int MIN_LEN = HEADER_BYTES + AUX_INFO_BYTES_MEASUREMENTS;
     if (len < MIN_LEN) {Serial.printf("Packet too small. Has length: %u\n", len); return false;}
     if (packet.header.packet_type != MEASUREMENTS) {Serial.printf("Invalid packet_type: %u\n", packet.header.packet_type); return false;}
-    if ((len-MIN_LEN)%sizeof(Measurement) != 0) {Serial.printf("Invalid packet length: %u", len); return false;}
-    if (packet.aux_info.measurement_count > MAX_MEASUREMENTS_PER_PACKET) {Serial.printf("More measurements than possible: %u", packet.aux_info.measurement_count); return false;}
+    if ((len-MIN_LEN)%sizeof(Measurement) != 0) {Serial.printf("Invalid packet length: %u\n", len); return false;}
+    if (packet.aux_info.measurement_count > MAX_MEASUREMENTS_PER_PACKET) {Serial.printf("More measurements than possible: %u\n", packet.aux_info.measurement_count); return false;}
+    if ((len - MIN_LEN) / sizeof(Measurement) == packet.aux_info.measurement_count) {Serial.printf("Measurement packet length (%u) doesnt match length from measurement count (%u*%u+%i=%i)\n", len, packet.aux_info.measurement_count, sizeof(Measurement), MIN_LEN, packet.aux_info.measurement_count*sizeof(Measurement)+MIN_LEN);}
     return true;
 }
 
@@ -273,7 +274,7 @@ const uint8_t* DeviceToDeviceComms::get_this_mac() {
     return _this_mac;
 }
 
-void send_ack_nonblocking(unsigned int acked_seq, const uint8_t* dst) {
+void send_ack_nonblocking(uint32_t acked_seq, const uint8_t* dst) {
     if (!esp_now_is_peer_exist(dst)) {
         DeviceToDeviceComms::register_device(dst, false);
     }
