@@ -5,7 +5,6 @@
 volatile bool sendDone = false, sendOk = false;
 QueueHandle_t rxACKEDQueue;
 QueueHandle_t rxACKQueue;
-QueueHandle_t txUNACKEDQueue;
 
 //////////////////////////////////////////////////////////////////////////// INITIALIZATION ////////////////////////////////////////////////////////////////////////////
 bool DeviceToDeviceComms::begin() {
@@ -110,17 +109,17 @@ bool DeviceToDeviceComms::send_to(std::initializer_list<Measurement> list, const
 }
 
 // the main one that should be used <-------------------------------------------------------------------------------------------------------------------
-bool DeviceToDeviceComms::send_to(const Measurement* payloads, const size_t count, const uint8_t* receiverMac) {
+bool DeviceToDeviceComms::send_to(const Measurement* payloads, const size_t count, const uint8_t* mac) {
     //////// Error detection ////////
 
     // If we are sending no payloads
     if(count == 0) {return true;} // lets say nothing went wrong
     // if we are trying to send to self
-    if(memcmp(receiverMac, _this_mac,6) == 0 ) {Serial.println("Warning: Attempted to send message to self, cancelled operation."); return true;} // lets say nothing went wrong
+    if(memcmp(mac, _this_mac,6) == 0 ) {Serial.println("Warning: Attempted to send message to self, cancelled operation."); return true;} // lets say nothing went wrong
     // checking if device is registered
-    if (!is_registered(receiverMac)) {
-        Serial.print("Mac has not been registered before: "); print_mac(receiverMac);
-        Serial.println("Automatically registering mac and proceeding"); register_device(receiverMac, true);
+    if (!is_registered(mac)) {
+        Serial.print("Mac has not been registered before: "); print_mac(mac);
+        Serial.println("Automatically registering mac and proceeding"); register_device(mac, true);
     }
 
     //////// the actual sending ////////
@@ -138,18 +137,33 @@ bool DeviceToDeviceComms::send_to(const Measurement* payloads, const size_t coun
         packet.aux_info.measurement_count = measurements_sent_this_frame;
         memcpy(packet.measurements, payloads+offset, measurements_sent_this_frame * sizeof(Measurement));
 
-        Serial.println("Sending:");
-        print_packet(packet);
-
         // sending packet
-        if (!send_raw((const uint8_t *)&packet, measurements_sent_this_frame * sizeof(Measurement) + HEADER_BYTES + AUX_INFO_BYTES_MEASUREMENTS, receiverMac)) {
+        if (!send_to(packet, get_length_measurement_packet(packet), mac)) {
             return false; // stop at first failure and return false
-        }
-        if (recv_ack(packet.header.seq, TIMEOUT_RECV_ACK_MS)) {
-            return false; // packet was not ACKed in time
         }
     }
     return true; // all packets were sent successfully
+}
+
+bool DeviceToDeviceComms::send_to(MeasurementPacket packet, int packet_length, const uint8_t* mac) {
+    if(memcmp(mac, _this_mac,6) == 0 ) {Serial.println("Warning: Attempted to send message to self, cancelled operation."); return true;} // lets say nothing went wrong
+    // checking if device is registered
+    if (!is_registered(mac)) {
+        Serial.print("Mac has not been registered before: "); print_mac(mac);
+        Serial.println("Automatically registering mac and proceeding"); register_device(mac, true);
+    }
+
+    Serial.println("Sending:");
+    print_packet(packet);
+
+    // sending packet
+    if (!send_raw((const uint8_t *)&packet, packet_length, mac)) {
+        return false; // stop at first failure and return false
+    }
+    if (!recv_ack(packet.header.seq, TIMEOUT_RECV_ACK_MS)) {
+        return false; // packet was not ACKed in time
+    }
+    return true;
 }
 
 bool DeviceToDeviceComms::send_raw(const uint8_t* data, size_t len, const uint8_t* mac, unsigned long timeout) {
@@ -273,4 +287,8 @@ void send_ack_nonblocking(unsigned int acked_seq, const uint8_t* dst) {
     if (esp_now_send(dst, (const uint8_t*)&ack, sizeof(ACKPacket)) != ESP_OK) {
         DeviceToDeviceComms::ack_sends_in_flight--;   // never going to get an onSent for this one
     }
+}
+
+int get_length_measurement_packet(MeasurementPacket p) {
+    return p.aux_info.measurement_count * sizeof(Measurement) + HEADER_BYTES + AUX_INFO_BYTES_MEASUREMENTS;
 }

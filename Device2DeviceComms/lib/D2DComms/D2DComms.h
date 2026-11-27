@@ -103,6 +103,9 @@ public:
     // convenience function allows inserting lists of payloads directly
     static bool send_to(std::initializer_list<Measurement> payloads, const uint8_t* receiverMac);
 
+    /// @brief Necessary for passing packets along. Note that the packet wont be updated at all, not even seq.
+    static bool send_to(MeasurementPacket packet, int packet_length, const uint8_t* mac);
+
     /// @brief Simply sends an ack packet to a mac address.
     /// @param seq The packet getting acknowledged
     /// @param receiverMac The receivers mac
@@ -147,3 +150,4 @@ void print_packet(const MeasurementPacket &p);
 void print_measurement(const Measurement &p);
 bool validate_measurement_packet(const MeasurementPacket& packet, const int len);
 void send_ack_nonblocking(unsigned int acked_seq, const uint8_t* dst);
+int get_length_measurement_packet(MeasurementPacket p);

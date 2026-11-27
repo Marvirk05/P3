@@ -5,10 +5,6 @@
 QueueHandle_t sending_queue;
 
 
-//////////////////////////////////////////////////////////////////////////// Function declarations ////////////////////////////////////////////////////////////////////////////
-bool mac_in_list(const uint8_t (&list)[][6], const uint8_t (&mac)[6]);
-
-
 //////////////////////////////////////////////////////////////////////////// Main class functions ////////////////////////////////////////////////////////////////////////////
 void DeviceToServerComms::begin(uint8_t (&wing_devices)[][6], uint8_t devices_on_wing) {
     _D2DComms.begin();
@@ -23,7 +19,7 @@ void DeviceToServerComms::begin(uint8_t (&wing_devices)[][6], uint8_t devices_on
     WiFi.macAddress(_this_mac);
 
     _self_index_on_wing = mac_index_in_list(wing_devices, devices_on_wing, _this_mac);
-    if (_self_index_on_wing) {
+    if (_self_index_on_wing < 0) {
         Serial.println("ERROR: Self was not included on wing!");
         while(1) {digitalWrite(LED_PIN, HIGH); delay(100); digitalWrite(LED_PIN, LOW); delay(100);}
     }
@@ -36,24 +32,41 @@ void DeviceToServerComms::send_received_measurements_to_sending_queue() {
     int packets_waiting = _D2DComms.messages_waiting();
     RxItem it;
     for(int i = 0; i < packets_waiting; i++) {
-        _D2DComms.recv(&it);
+        if (_D2DComms.recv(&it)) {
+            xQueueSend(sending_queue, it.data, pdMS_TO_TICKS(TIMEOUT_RECV_MS)); // add item to sending queue
+        }
     }
-    xQueueSend(sending_queue, &it, pdMS_TO_TICKS(TIMEOUT_RECV_MS)); // add item to sending queue
 }
 
 
 bool DeviceToServerComms::send_messages_in_queue() {
-    if(_self_index_on_wing) {
+    if(_self_index_on_wing == 0) {
         Serial.println("ERROR: trying to pass on message, but you are server");
         delay(1000);
         return false;
     }
 
-    while(_D2DComms.has_message()) {
-        MeasurementPacket packet;
-        xQueueReceive(sending_queue, &packet, pdMS_TO_TICKS(50));
-        _D2DComms.send_to(packet, &_wing_devices[_self_index_on_wing-1][0]); // <------------------------------------------------------------------- you got to here and is wondering why send dont work
+    int path_index = _self_index_on_wing-1;
+    bool succeded;
+    MeasurementPacket packet;
+
+    while(uxQueueMessagesWaiting(sending_queue) > 0) {
+        if (xQueueReceive(sending_queue, &packet, pdMS_TO_TICKS(50)) == pdFALSE) {return false;} // just fail if we cant fetch from queue
+        for(uint8_t attempts = 0; attempts < SEND_ATTEMPTS_BEFORE_GIVING_UP_PATH; attempts++) {
+            if (!_D2DComms.send_to(packet, get_length_measurement_packet(packet), _wing_devices[path_index])) {succeded = false; continue;} 
+            else {succeded = true; break;}
+        }
+        if(!succeded && path_index > max(_self_index_on_wing-PATH_TRIES_BEFORE_GIVING_UP, 0)) { // if other paths are available
+            path_index--;
+            continue;
+        }
+
+        if(!succeded) { // if failed despite trying multiple paths just give up
+            xQueueSendToFront(sending_queue, &packet, pdMS_TO_TICKS(50)); // add back to queue so packet isnt just lost
+            return false;
+        }
     }
+    return true;
 }
 
 

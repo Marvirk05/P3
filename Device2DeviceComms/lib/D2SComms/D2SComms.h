@@ -4,6 +4,8 @@
 
 #define MAX_DEVICES_PER_WING 5
 #define LED_PIN 15
+#define SEND_ATTEMPTS_BEFORE_GIVING_UP_PATH 3
+#define PATH_TRIES_BEFORE_GIVING_UP 2
 
 class DeviceToServerComms
 {
@@ -12,7 +14,7 @@ private:
     uint8_t _wing_devices[MAX_DEVICES_PER_WING][6]; // allow a maximum of 5 devices on a wing
     uint8_t _devices_on_wing = 0;
     uint8_t _current_highest_prio_device;
-    uint8_t _self_index_on_wing;
+    int8_t _self_index_on_wing;
     uint8_t _this_mac[6];
 
     void send_received_measurements_to_sending_queue();
@@ -32,4 +34,7 @@ public:
 };
 
 //////////////////////////////////// EXTRA FUNCTIONS ////////////////////////////////////
+
+///@brief Finds index of a mac address in a list of mac addresses.
+///@return returns index of an item if it is in the list otherwise it returns -1 to signify its not in the list
 int mac_index_in_list(const uint8_t (&list)[][6], int len, const uint8_t *mac);
