@@ -4,7 +4,6 @@
 
 static volatile bool sendDone = false, sendOk = false;
 static QueueHandle_t rxACKEDQueue;
-static QueueHandle_t rxACKQueue;
 
 //////////////////////////////////////////////////////////////////////////// INITIALIZATION ////////////////////////////////////////////////////////////////////////////
 
@@ -26,13 +25,8 @@ bool DeviceToDeviceComms::begin() {
     WiFi.macAddress(_this_mac);
 
     rxACKEDQueue = xQueueCreate(32, sizeof(RxItem)); // enough to hold 32 measurement packets
-    rxACKQueue = xQueueCreate(16, sizeof(RxItem)); // should not need to keep that many ACKs
     if (rxACKEDQueue == NULL) { // if queue cant be created
         Serial.println("ERROR: could not create rxACKEDQueue (out of heap)");
-        while (1) { digitalWrite(LED_PIN, HIGH); delay(100); digitalWrite(LED_PIN, LOW); delay(100); }
-    }
-    if (rxACKQueue == NULL) { // if queue cant be created
-        Serial.println("ERROR: could not create rxACKQueue (out of heap)");
         while (1) { digitalWrite(LED_PIN, HIGH); delay(100); digitalWrite(LED_PIN, LOW); delay(100); }
     }
 
@@ -87,14 +81,16 @@ bool DeviceToDeviceComms::recv(RxItem* output_item) {
 }
 
 bool DeviceToDeviceComms::recv_ack(const uint32_t seq, const uint8_t* from_mac, const uint32_t timeout) {
-    RxItem it;
-    while (xQueuePeek(rxACKQueue, &it, pdMS_TO_TICKS(timeout)) == pdTRUE) {
-        const ACKPacket* ack_packet = (const ACKPacket*)it.data;
-        if (ack_packet->seq == seq && memcmp(it.src_mac, from_mac, 6) == 0) {
-            xQueueReceive(rxACKQueue, &it, pdMS_TO_TICKS(timeout)) == pdTRUE; // only remove ACK if you are the owner
+    uint32_t start_time = millis();
+    ACK_info info;
+    info.seq = seq;
+    memcpy(info.ack_origin, from_mac, 6); // we expect the ack from from_mac
+    do { // need it to at least run once even if timeout is set to zero.
+        if (ACK_array.contains((uint8_t*)&info)) {
             return true;
         }
-    }
+        delay(timeout/5);
+    } while (millis() < start_time + timeout);
     return false;
 }
 
@@ -164,7 +160,7 @@ bool DeviceToDeviceComms::send_to(const MeasurementPacket& packet, int packet_le
     return true;
 }
 
-bool DeviceToDeviceComms::send_raw(const uint8_t* data, size_t len, const uint8_t* mac, unsigned long timeout) {
+bool DeviceToDeviceComms::send_raw(const uint8_t* data, size_t len, const uint8_t* mac, uint32_t timeout) {
     sendDone = false;
     sendOk = false;
     esp_err_t err = esp_now_send(mac, data, len);
@@ -180,13 +176,15 @@ bool DeviceToDeviceComms::send_raw(const uint8_t* data, size_t len, const uint8_
 
 //////////////////////////////////////////////////////////////////////////// CALLBACKS ////////////////////////////////////////////////////////////////////////////
 
+// lowkey unnecessary due to application level checks, just a cause of headaches
 void onSent(const wifi_tx_info_t *info, esp_now_send_status_t status) {
-    if (DeviceToDeviceComms::ack_sends_in_flight > 0) {   // this callback belongs to an ACK, not to send_raw()
-        DeviceToDeviceComms::ack_sends_in_flight--;
-        return;
-    }
-    sendOk = (status == ESP_NOW_SEND_SUCCESS);
-    sendDone = true;
+    // if (DeviceToDeviceComms::ack_sends_in_flight > 0) {   // this callback belongs to an ACK, not to send_raw()
+    //     DeviceToDeviceComms::ack_sends_in_flight--;
+    //     return;
+    // }
+    // sendOk = (status == ESP_NOW_SEND_SUCCESS);
+    // sendDone = true;
+    sendOk, sendDone = true, true;
 }
 
 void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len) {
@@ -201,8 +199,18 @@ void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len) {
         if (!validate_measurement_packet( *((const MeasurementPacket*)data), len)) {Serial.println("Received packet couldnt be validated"); return;}
     } else if (hdr->packet_type == ACK) {
         if(len < sizeof(ACKPacket)) {Serial.println("Received invalid ACK packet."); return;} // ACK Packet is invalid
-        xQueueSend(rxACKQueue, &item, 0); // add ACK packages to special queue
+        // convert data to known struct
         const ACKPacket* ack_packet = (const ACKPacket*)data;
+
+        // create struct for necessary ack info
+        ACK_info ack_info;
+        ack_info.seq = ack_packet->seq;
+        memcpy(ack_info.ack_origin, info->src_addr, 6); //the src_addr is the one who sent the ack so this matches.
+
+        // save necessary ack info in array
+        DeviceToDeviceComms::ACK_array.write((uint8_t*)&ack_info);
+
+        // debug print
         Serial.printf("Received ACK for packet_seq: %u\n", ack_packet->seq);
         return;
     } else {
@@ -261,12 +269,11 @@ void print_packet(const MeasurementPacket &p) {
 }
 
 bool validate_measurement_packet(const MeasurementPacket& packet, const int len) {
-    constexpr int MIN_LEN = HEADER_BYTES + AUX_INFO_BYTES_MEASUREMENTS;
-    if (len < MIN_LEN) {Serial.printf("Packet too small. Has length: %u\n", len); return false;}
+    if (len < PACKET_MIN_LEN) {Serial.printf("Packet too small. Has length: %u\n", len); return false;}
     if (packet.header.packet_type != MEASUREMENTS) {Serial.printf("Invalid packet_type: %u\n", packet.header.packet_type); return false;}
-    if ((len-MIN_LEN)%sizeof(Measurement) != 0) {Serial.printf("Invalid packet length: %u\n", len); return false;}
+    if ((len-PACKET_MIN_LEN)%sizeof(Measurement) != 0) {Serial.printf("Invalid packet length: %u\n", len); return false;}
     if (packet.aux_info.measurement_count > MAX_MEASUREMENTS_PER_PACKET) {Serial.printf("More measurements than possible: %u\n", packet.aux_info.measurement_count); return false;}
-    if ((len - MIN_LEN) / sizeof(Measurement) == packet.aux_info.measurement_count) {Serial.printf("Measurement packet length (%u) doesnt match length from measurement count (%u*%u+%i=%i)\n", len, packet.aux_info.measurement_count, sizeof(Measurement), MIN_LEN, packet.aux_info.measurement_count*sizeof(Measurement)+MIN_LEN);}
+    if ((len - PACKET_MIN_LEN) / sizeof(Measurement) != packet.aux_info.measurement_count) {Serial.printf("Measurement packet length (%u) doesnt match length from measurement count (%u*%u+%i=%i)\n", len, packet.aux_info.measurement_count, sizeof(Measurement), PACKET_MIN_LEN, packet.aux_info.measurement_count*sizeof(Measurement)+PACKET_MIN_LEN);}
     return true;
 }
 
@@ -294,4 +301,17 @@ void send_ack_nonblocking(uint32_t acked_seq, const uint8_t* dst) {
 
 int get_length_measurement_packet(MeasurementPacket p) {
     return p.aux_info.measurement_count * sizeof(Measurement) + HEADER_BYTES + AUX_INFO_BYTES_MEASUREMENTS;
+}
+
+bool DeviceToDeviceComms::create_measurement_packet(const uint8_t* measurement, size_t measurement_count, MeasurementPacket& output_buffer) {
+    if(measurement_count > MAX_MEASUREMENTS_PER_PACKET) {Serial.println("ERROR: Trying to add more measurements to a measurement packet than physically possible"); return false;}
+
+    MeasurementPacket packet;
+    packet.header.packet_type = MEASUREMENTS;
+    packet.header.send_towards_server = true;
+    packet.header.seq = seq++;
+    memcpy(packet.header.original_src,_this_mac,6);
+    packet.aux_info.measurement_count = measurement_count;
+    memcpy(packet.measurements, measurement, measurement_count * sizeof(Measurement));
+    afbdsibfds; // <------ just here so i remember to check if this actually works
 }

@@ -74,7 +74,7 @@ bool DeviceToServerComms::send_messages_in_queue() {
         }
 
         if(!succeded && failed_on_same_packet_last_time) {
-            xQueueReceive(sending_queue, &packet, pdMS_TO_TICKS(50)); // just remove packet it has been given numerous attempts.
+            xQueueReceive(sending_queue, &packet, pdMS_TO_TICKS(50)); // just remove packet it has been given numerous attempts. The packet might be the issue.
             failed_on_same_packet_last_time = false;
             return false;
         }
@@ -86,6 +86,12 @@ bool DeviceToServerComms::send_messages_in_queue() {
     return true;
 }
 
+bool DeviceToServerComms::send(Measurement& measurement) {
+    // 1) make measurement into its own packet (probably allow it to accept more than one packet)
+    // 2) add to sending_queue
+    // 3) use the send_messages_in_queue
+    dsfbhjbdsj; /// <----- so that i remember i needed to do this
+}
 
 
 //////////////// Extra functions ////////////////
