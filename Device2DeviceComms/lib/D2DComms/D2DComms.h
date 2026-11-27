@@ -9,8 +9,18 @@ Library for allowing Device to Device communication in an ESP32 Setup, NOT GENER
 #include <WiFi.h>
 #include <initializer_list>
 #include <stdint.h>
+#include <shared_mutex> // needed for cyclic list
+#include <mutex>
+
 
 #define LED_PIN 15
+
+typedef struct __attribute__((packed)) {
+    uint8_t src_mac[6];
+    uint32_t  seq;
+} ACK_info;
+#define ACKS_TO_SAVE_AT_ONE_TIME 8
+static constexpr size_t ACK_INFO_SIZE = sizeof(ACK_info);
 
 const uint32_t TIMEOUT_RECV_MS = 200;
 const uint32_t TIMEOUT_SEND_MS = 100;
@@ -18,7 +28,6 @@ const uint32_t TIMEOUT_RECV_ACK_MS = 50;
 
 /////// Packet and data structures///////
 enum : uint8_t { MEASUREMENTS = 1, ACK = 2};
-
 
 typedef struct __attribute__((packed)) {
     uint32_t time; // either milis or micros depending on required resolution
@@ -73,6 +82,7 @@ private:
     static inline uint8_t _this_mac[6] = {0};
     static inline uint8_t _devices_connected = 0;
     static inline uint32_t seq = 0;
+    static inline cyclic_array ACK_array = cyclic_array(ACKS_TO_SAVE_AT_ONE_TIME, ACK_INFO_SIZE);
 public:
     // technically better if these were private but nah thats annoying
     static volatile inline uint32_t ack_seq = 0;
@@ -113,7 +123,7 @@ public:
     /// @return Whether the packet got accepted by receivers radio
     static bool send_ack(const uint32_t seq, const uint8_t* receiverMac);
 
-    static bool recv_ack(const uint32_t seq, const uint32_t timeout);
+    static bool recv_ack(const uint32_t seq, const uint8_t* from_mac, const uint32_t timeout);
 
     /// @brief 
     /// @param output_array A reference to the array which gets the payload
@@ -139,6 +149,68 @@ public:
 
     // Returns true if there are any messages waiting in the queue, false otherwise.
     static bool has_message();
+};
+
+class cyclic_array
+{
+private:
+    std::shared_mutex m;
+    size_t _element_size;
+    uint8_t* _array;
+    size_t _current_head = 0;
+    size_t _element_count;
+public:
+    /// @brief An array which can be written to infinitely, overwrites old values and holds the last `element_count` elements at a time.
+    /// @param element_count Amount of elements the array should be able to hold at once
+    /// @param element_size The size of each element
+    cyclic_array(size_t element_count, size_t element_size) {
+        if(element_count == 0) {Serial.println("Nah i aint letting you make a 0 length array"); element_count = 1;}
+        if(element_size == 0) {Serial.println("Nah i aint letting you make 0 length elements"); element_size = 1;}
+        _array = (uint8_t*)calloc(element_count, element_size);
+        _element_count = element_count;
+        _element_size = element_size;
+        if(!_array) {
+            Serial.println("ERROR: Failed to create cyclic array (out of memory)");
+            abort(); // if it fails we reset
+        }
+    }
+
+    // dissallow setting a cyclic array equal to another
+    cyclic_array(const cyclic_array&) = delete;
+    cyclic_array& operator=(const cyclic_array&) = delete;
+
+    // shouldnt ever happen but we need to free memory if this object gets destroyed
+    ~cyclic_array() { free(_array); }
+
+    /// @brief Function to read what is at each index of the internal array, these are NOT relative to the head.
+    /// @param index The index to read at
+    /// @param output_buffer MUST BE AT LEAST THE SIZE OF ONE ELEMENT
+    void read(size_t index, uint8_t* output_buffer) {
+        if (index >= _element_count) {Serial.println("ERROR: index out of array"); delay(10000); return;}
+        std::shared_lock lk(m);
+        memcpy(output_buffer, _array+index*_element_size, _element_size);
+    }
+
+    /// @brief Writes to the head of the cyclic array, data MUST HAVE SIZE OF element_size
+    /// @param data Pointer to the start of the data to write
+    void write(const uint8_t* data) {
+        std::unique_lock lk(m);
+        memcpy(_array+_current_head*_element_size, data, _element_size);
+        _current_head = (_current_head+1)%_element_count;
+    }
+
+    /// @brief Checks if an element is in the cyclic array. note if checking for pure 0 data this will return true for first few values.
+    /// @param data The element to check for
+    /// @return Whether the array contains the element or not
+    bool contains(const uint8_t* data) {
+        std::shared_lock lk(m);
+        for(size_t i = 0; i < _element_count; i++) {
+            if (memcmp(data, _array+i*_element_size, _element_size) == 0) {
+                return true;
+            }
+        }
+        return false;
+    }
 };
 
 //////////////////////////////////// CALLBACKS ////////////////////////////////////

@@ -22,6 +22,8 @@ public:
     /// @param devices_on_wing The amount of devices on wing (including server and self)
     void begin(uint8_t (&wing_devices)[][6], uint8_t devices_on_wing);
 
+    /// @brief Send both new and old messages
+    /// @return If all messages are sent and acknowledged this returns `true`, `false` otherwise.
     bool send();
 
     bool send_messages_in_queue();

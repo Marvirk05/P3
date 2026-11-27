@@ -36,7 +36,6 @@ bool DeviceToDeviceComms::begin() {
         while (1) { digitalWrite(LED_PIN, HIGH); delay(100); digitalWrite(LED_PIN, LOW); delay(100); }
     }
 
-
     if (esp_now_init() != ESP_OK) { Serial.println("esp_now_init failed"); while (true) delay(1000); }
     esp_now_register_send_cb(onSent);
     esp_now_register_recv_cb(onRecv);
@@ -87,11 +86,12 @@ bool DeviceToDeviceComms::recv(RxItem* output_item) {
     }
 }
 
-bool DeviceToDeviceComms::recv_ack(const uint32_t seq, const uint32_t timeout) {
+bool DeviceToDeviceComms::recv_ack(const uint32_t seq, const uint8_t* from_mac, const uint32_t timeout) {
     RxItem it;
-    while (xQueueReceive(rxACKQueue, &it, pdMS_TO_TICKS(timeout)) == pdTRUE) {
+    while (xQueuePeek(rxACKQueue, &it, pdMS_TO_TICKS(timeout)) == pdTRUE) {
         const ACKPacket* ack_packet = (const ACKPacket*)it.data;
-        if (ack_packet->seq == seq) {
+        if (ack_packet->seq == seq && memcmp(it.src_mac, from_mac, 6) == 0) {
+            xQueueReceive(rxACKQueue, &it, pdMS_TO_TICKS(timeout)) == pdTRUE; // only remove ACK if you are the owner
             return true;
         }
     }
@@ -158,7 +158,7 @@ bool DeviceToDeviceComms::send_to(const MeasurementPacket& packet, int packet_le
     if (!send_raw((const uint8_t *)&packet, packet_length, mac)) {
         return false; // stop at first failure and return false
     }
-    if (!recv_ack(packet.header.seq, TIMEOUT_RECV_ACK_MS)) {
+    if (!recv_ack(packet.header.seq, mac, TIMEOUT_RECV_ACK_MS)) {
         return false; // packet was not ACKed in time
     }
     return true;
