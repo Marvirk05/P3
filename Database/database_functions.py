@@ -20,7 +20,10 @@ def add_blade():
 def add_sensor(blade_id: int, esp_id: int):
     if db.session.get(Blade, blade_id) is None:
         raise ValueError(f'Blade {blade_id} does not exist!')
-    sensor = Sensor(blade_id = blade_id, esp_id = esp_id)
+    sensor = Sensor(
+        blade_id=blade_id, 
+        esp_id=esp_id
+    )
     
     db.session.add(sensor)
     commit()
