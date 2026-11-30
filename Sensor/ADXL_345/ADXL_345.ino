@@ -1,3 +1,4 @@
+
 /*
   ADXL345 (GY-291) on Beetle ESP32-C6 (800 Hz over I2C)
 
@@ -11,6 +12,7 @@
 */
 
 #include <Wire.h>
+#include <arduinoFFT.h>
 
 #define SDA_PIN 19 // SDA Pin for I2C data
 #define SCL_PIN 20 // SCL Pin for Clock
