@@ -15,12 +15,23 @@ Library for allowing Device to Device communication in an ESP32 Setup, NOT GENER
 
 #define LED_PIN 15
 
+
+//////////// Cyclic arrays ////////////
+
 typedef struct __attribute__((packed)) {
     uint8_t ack_origin[6];
+    uint8_t orig_src[6];
     uint32_t  seq;
 } ACK_info;
 #define ACKS_TO_SAVE_AT_ONE_TIME 8
-static constexpr size_t ACK_INFO_SIZE = sizeof(ACK_info);
+
+typedef struct __attribute__((packed)) {
+    uint8_t packet_origin[6];
+    uint32_t  seq;
+} packet_info;
+#define PACKETS_TO_SAVE_AT_ONE_TIME 16
+
+//////////// TIMEOUT TIMES ////////////
 
 const uint32_t TIMEOUT_RECV_MS = 200;
 const uint32_t TIMEOUT_SEND_MS = 100;
@@ -60,6 +71,7 @@ typedef struct __attribute__((packed)) {
 
 typedef struct __attribute__((packed)) {
     PacketHeader header; // we shouldnt ever need more than a byte to describe this
+    uint8_t acked_orig_src[6];
     uint32_t seq; // sequence number to acknowledge
 } ACKPacket;
 
@@ -146,8 +158,11 @@ private:
     static inline uint8_t _this_mac[6] = {0};
     static inline uint8_t _devices_connected = 0;
     static inline uint32_t seq = 0;
+    static inline std::mutex sending_lock;
 public:
-    static inline cyclic_array ACK_array{ACKS_TO_SAVE_AT_ONE_TIME, ACK_INFO_SIZE};
+    static inline std::mutex recv_lock; // needs to be public so OnRecv can use it
+    static inline cyclic_array ACK_array{ACKS_TO_SAVE_AT_ONE_TIME, sizeof(ACK_info)};
+    static inline cyclic_array recv_packet_array{PACKETS_TO_SAVE_AT_ONE_TIME, sizeof(packet_info)};
     
     // technically better if these were private but nah thats annoying
     static volatile inline uint32_t ack_seq = 0;
@@ -182,6 +197,8 @@ public:
     /// @brief Necessary for passing packets along. Note that the packet wont be updated at all, not even seq.
     static bool send_to(const MeasurementPacket& packet, int packet_length, const uint8_t* mac);
 
+    /// @brief Makes a list of measurements into a measurement packet, must be handed less than MAX_MEASUREMENTS_PER_PACKET measurements, and output buffer must be of same size as `MeasurementPacket`. Measurements are assumed to be in the same array, so if more than one measurement is given, this only works with arrays.
+    /// @return True if succeeded, false otherwise.
     static bool create_measurement_packet(const uint8_t* measurement, size_t measurement_count, MeasurementPacket& output_buffer);
 
     /// @brief Simply sends an ack packet to a mac address.
@@ -190,7 +207,7 @@ public:
     /// @return Whether the packet got accepted by receivers radio
     static bool send_ack(const uint32_t seq, const uint8_t* receiverMac);
 
-    static bool recv_ack(const uint32_t seq, const uint8_t* from_mac, const uint32_t timeout);
+    static bool recv_ack(const uint32_t seq, const uint8_t* orig_src, const uint8_t* from_mac, const uint32_t timeout);
 
     /// @brief 
     /// @param output_array A reference to the array which gets the payload

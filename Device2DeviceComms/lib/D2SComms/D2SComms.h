@@ -6,6 +6,7 @@
 #define SEND_ATTEMPTS_BEFORE_GIVING_UP_PATH 3
 #define PATH_TRIES_BEFORE_GIVING_UP 2
 
+/// @brief Does NOT handle duplicates, duplicates must be handled by server.
 class DeviceToServerComms
 {
 private:

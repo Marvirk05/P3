@@ -26,7 +26,7 @@ const uint8_t (*this_wing_receivers)[6]; // must point to first receiver on same
 void setup() {
   Serial.begin(115200);
   Serial.setTxTimeoutMs(0);
-  delay(5000);
+  delay(2000);
   WiFi.mode(WIFI_STA);
   WiFi.setChannel(CHANNEL);
   while (!WiFi.STA.started()) delay(10);
