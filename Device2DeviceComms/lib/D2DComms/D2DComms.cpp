@@ -123,7 +123,7 @@ void DeviceToDeviceComms::send_to(std::initializer_list<Measurement> list, const
 //     // checking if device is registered
 //     if (!is_registered(mac)) {
 //         Serial.print("Mac has not been registered before: "); print_mac(mac);
-//         Serial.println("Automatically registering mac and proceeding"); register_device(mac, true);
+//         Serial.println("Automatically registering mac and proceeding"); register_device(mac, true); // in hindsight automatic registering seems like a really bad idea
 //     }
 
 //     //////// the actual sending ////////
@@ -154,7 +154,7 @@ bool DeviceToDeviceComms::send_to(const MeasurementPacket& packet, int packet_le
     // checking if device is registered
     if (!is_registered(mac)) {
         Serial.print("Mac has not been registered before: "); print_mac(mac);
-        Serial.println("Automatically registering mac and proceeding"); register_device(mac, true);
+        // Serial.println("Automatically registering mac and proceeding"); register_device(mac, true); // in hindsight automatic registering seems like a really bad idea
     }
 
     Serial.println("Sending:");
@@ -295,6 +295,7 @@ bool validate_measurement_packet(const MeasurementPacket& packet, const int len)
     if ((len-PACKET_MIN_LEN)%sizeof(Measurement) != 0) {Serial.printf("Invalid packet length: %u\n", len); return false;}
     if (packet.aux_info.measurement_count > MAX_MEASUREMENTS_PER_PACKET) {Serial.printf("More measurements than possible: %u\n", packet.aux_info.measurement_count); return false;}
     if ((len - PACKET_MIN_LEN) / sizeof(Measurement) != packet.aux_info.measurement_count) {Serial.printf("Measurement packet length (%u) doesnt match length from measurement count (%u*%u+%i=%i)\n", len, packet.aux_info.measurement_count, sizeof(Measurement), PACKET_MIN_LEN, packet.aux_info.measurement_count*sizeof(Measurement)+PACKET_MIN_LEN); return false;}
+    if (!esp_now_is_peer_exist(packet.header.original_src)) {Serial.print("Packet source not recognized: "); print_mac(packet.header.original_src);}
     return true;
 }
 
@@ -303,9 +304,7 @@ const uint8_t* DeviceToDeviceComms::get_this_mac() {
 }
 
 void send_ack_nonblocking(uint32_t acked_seq, const uint8_t* acked_original_src, const uint8_t* dst) {
-    if (!esp_now_is_peer_exist(dst)) {
-        DeviceToDeviceComms::register_device(dst, false);
-    }
+    // if (!esp_now_is_peer_exist(dst)) {DeviceToDeviceComms::register_device(dst, false);} // seems like a bad idea to automatically register
 
     ACKPacket ack;
     memcpy(ack.header.original_src, acked_original_src, 6);

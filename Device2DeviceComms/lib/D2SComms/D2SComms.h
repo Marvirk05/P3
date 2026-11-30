@@ -20,7 +20,7 @@ public:
     /// @brief The function to initialize DeviceToServerComms.
     /// @param wing_devices An `n` by 6 array containing all mac addresses on the wing in ascending prioritized order (`n` devices, including server and self), index 0 be the server (lowest priority), and index -1 must be the device farthest from the server (highest priority).
     /// @param devices_on_wing The amount of devices on wing (including server and self)
-    void begin(uint8_t (&wing_devices)[][6], uint8_t devices_on_wing);
+    void begin(const uint8_t (&wing_devices)[][6], uint8_t devices_on_wing);
 
     /// @brief Send both new and old messages
     /// @return If all messages are sent and acknowledged this returns `true`, `false` otherwise.

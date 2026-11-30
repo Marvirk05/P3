@@ -8,7 +8,7 @@ static QueueHandle_t sending_queue;
 
 //////////////////////////////////////////////////////////////////////////// Main class functions ////////////////////////////////////////////////////////////////////////////
 
-void DeviceToServerComms::begin(uint8_t (&wing_devices)[][6], uint8_t devices_on_wing) {
+void DeviceToServerComms::begin(const uint8_t (&wing_devices)[][6], uint8_t devices_on_wing) {
     _D2DComms.begin();
 
     if (devices_on_wing > MAX_DEVICES_PER_WING) {
@@ -17,6 +17,10 @@ void DeviceToServerComms::begin(uint8_t (&wing_devices)[][6], uint8_t devices_on
     } else {
         memcpy(_wing_devices, wing_devices, devices_on_wing*6);
         _devices_on_wing = devices_on_wing;
+    }
+
+    for(size_t i = 0; i < devices_on_wing; i++) {
+        DeviceToDeviceComms::register_device((uint8_t*)(wing_devices[i]), true);
     }
 
     WiFi.macAddress(_this_mac);
