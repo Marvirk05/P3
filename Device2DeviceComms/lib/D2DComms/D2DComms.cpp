@@ -22,6 +22,8 @@ bool DeviceToDeviceComms::begin() {
         }
     }
 
+    pinMode(LED_PIN, OUTPUT);
+
     WiFi.macAddress(_this_mac);
 
     rxACKEDQueue = xQueueCreate(32, sizeof(RxItem)); // enough to hold 32 measurement packets
@@ -96,49 +98,56 @@ bool DeviceToDeviceComms::recv_ack(const uint32_t seq, const uint8_t* orig_src, 
 }
 
 bool DeviceToDeviceComms::send_to(const Measurement& p, const uint8_t* receiverMac) {
-    return send_to(&p, 1, receiverMac);
+    MeasurementPacket packet;
+    DeviceToDeviceComms::create_measurement_packet(p, 1, packet);
+    return send_to(packet, 1, receiverMac);
 }
 
-bool DeviceToDeviceComms::send_to(std::initializer_list<Measurement> list, const uint8_t* mac) {
-    return send_to(list.begin(), list.size(), mac);
-}
-
-// the main one that should be used <-------------------------------------------------------------------------------------------------------------------
-bool DeviceToDeviceComms::send_to(const Measurement* payloads, const size_t count, const uint8_t* mac) {
-    //////// Error detection ////////
-
-    // If we are sending no payloads
-    if(count == 0) {return true;} // lets say nothing went wrong
-    // if we are trying to send to self
-    if(memcmp(mac, _this_mac,6) == 0 ) {Serial.println("Warning: Attempted to send message to self, cancelled operation."); return true;} // lets say nothing went wrong
-    // checking if device is registered
-    if (!is_registered(mac)) {
-        Serial.print("Mac has not been registered before: "); print_mac(mac);
-        Serial.println("Automatically registering mac and proceeding"); register_device(mac, true);
-    }
-
-    //////// the actual sending ////////
-
-    // divide data into packets with a maximum amount of payloads per packet specified by MAX_PAYLOADS_PER_PACKET
-    for (size_t offset = 0; offset < count; offset += MAX_MEASUREMENTS_PER_PACKET) {
-        size_t measurements_sent_this_frame = min(count - offset, MAX_MEASUREMENTS_PER_PACKET);
-
-        // packet construction
+void DeviceToDeviceComms::send_to(std::initializer_list<Measurement> list, const uint8_t* mac) {
+    for (size_t i = 0; i < list.size(); i++) {
         MeasurementPacket packet;
-        packet.header.packet_type = MEASUREMENTS;
-        packet.header.send_towards_server = true;
-        packet.header.seq = seq++;
-        memcpy(packet.header.original_src,_this_mac,6);
-        packet.aux_info.measurement_count = measurements_sent_this_frame;
-        memcpy(packet.measurements, payloads+offset, measurements_sent_this_frame * sizeof(Measurement));
-
-        // sending packet
-        if (!send_to(packet, get_length_measurement_packet(packet), mac)) {
-            return false; // stop at first failure and return false
-        }
+        DeviceToDeviceComms::create_measurement_packet(list.begin()[i], 1, packet);
+        send_to(packet, list.size(), mac);
     }
-    return true; // all packets were sent successfully
+    return;
 }
+
+// // the main one that should be used <-------------------------------------------------------------------------------------------------------------------
+// bool DeviceToDeviceComms::send_to(const Measurement* payloads, const size_t count, const uint8_t* mac) {
+//     //////// Error detection ////////
+
+//     // If we are sending no payloads
+//     if(count == 0) {return true;} // lets say nothing went wrong
+//     // if we are trying to send to self
+//     if(memcmp(mac, _this_mac,6) == 0 ) {Serial.println("Warning: Attempted to send message to self, cancelled operation."); return true;} // lets say nothing went wrong
+//     // checking if device is registered
+//     if (!is_registered(mac)) {
+//         Serial.print("Mac has not been registered before: "); print_mac(mac);
+//         Serial.println("Automatically registering mac and proceeding"); register_device(mac, true);
+//     }
+
+//     //////// the actual sending ////////
+
+//     // divide data into packets with a maximum amount of payloads per packet specified by MAX_PAYLOADS_PER_PACKET
+//     for (size_t offset = 0; offset < count; offset += MAX_MEASUREMENTS_PER_PACKET) {
+//         size_t measurements_sent_this_frame = min(count - offset, MAX_MEASUREMENTS_PER_PACKET);
+
+//         // packet construction
+//         MeasurementPacket packet;
+//         packet.header.packet_type = MEASUREMENTS;
+//         packet.header.send_towards_server = true;
+//         packet.header.seq = seq++; // causes issues if the sending fails
+//         memcpy(packet.header.original_src,_this_mac,6);
+//         packet.aux_info.measurement_count = measurements_sent_this_frame;
+//         memcpy(packet.measurements, payloads+offset, measurements_sent_this_frame * sizeof(Measurement));
+
+//         // sending packet
+//         if (!send_to(packet, get_length_measurement_packet(packet), mac)) {
+//             return false; // stop at first failure and return false
+//         }
+//     }
+//     return true; // all packets were sent successfully
+// }
 
 bool DeviceToDeviceComms::send_to(const MeasurementPacket& packet, int packet_length, const uint8_t* mac) {
     if(memcmp(mac, _this_mac,6) == 0 ) {Serial.println("Warning: Attempted to send message to self, cancelled operation."); return true;} // lets say nothing went wrong
@@ -162,6 +171,7 @@ bool DeviceToDeviceComms::send_to(const MeasurementPacket& packet, int packet_le
 }
 
 bool DeviceToDeviceComms::send_raw(const uint8_t* data, size_t len, const uint8_t* mac, uint32_t timeout) {
+    if (len > ESP_NOW_MAX_DATA_LEN) {Serial.printf("Trying too print too large packet: %u\n", len); return false;}
     std::lock_guard<std::mutex> lock(sending_lock);
     sendDone = false;
     sendOk = false;
@@ -189,15 +199,9 @@ void onSent(const wifi_tx_info_t *info, esp_now_send_status_t status) {
 }
 
 void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len) {
-    if (len < (int)sizeof(PacketHeader) || len > (int)sizeof(RxItem::data)) {Serial.printf("Invalid length received: %u", len); return;} // some fail checks that ensure packet received is between minimum and maximum length
+    if (len < (int)sizeof(PacketHeader) || len > (int)sizeof(RxItem::data)) {Serial.printf("Invalid length received: %d\n", len); return;} // some fail checks that ensure packet received is between minimum and maximum length
 
     const PacketHeader* hdr = (const PacketHeader*)data;
-    packet_info pack_info;
-    memcpy(pack_info.packet_origin, hdr->original_src, 6); // we distinguish based on original source and seq so that if A and B both have seq=10 and B sends both to C, C doesnt see it as duplicate.
-    pack_info.seq = hdr->seq;
-
-    std::lock_guard<std::mutex> lock(DeviceToDeviceComms::recv_lock); // should k
-    if (DeviceToDeviceComms::recv_packet_array.contains((uint8_t*)&pack_info)) {return;} // slight dedupplication, its a race condition whether this triggers if packets are sent in quick succession.
 
     RxItem item = {};
     memcpy(item.src_mac, info->src_addr, 6);
@@ -228,6 +232,13 @@ void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len) {
         Serial.print('\n');
         return; // not gonna allow unknown format, if another format is needed then add it.
     }
+
+    packet_info pack_info;
+    memcpy(pack_info.packet_origin, hdr->original_src, 6); // we distinguish based on original source and seq so that if A and B both have seq=10 and B sends both to C, C doesnt see it as duplicate.
+    pack_info.seq = hdr->seq;
+
+    std::lock_guard<std::mutex> lock(DeviceToDeviceComms::recv_lock); // should make it so that duplicates are always removed.
+    if (DeviceToDeviceComms::recv_packet_array.contains((uint8_t*)&pack_info)) {send_ack_nonblocking(hdr->seq, hdr->original_src, info->src_addr); return;} // slight dedupplication, its a race condition whether this triggers if packets are sent in quick succession.
     
     if (xQueueSend(rxACKEDQueue, &item, 0) == pdTRUE) { // should only fail if queue is full however we cant ACK a dropped packet
         DeviceToDeviceComms::recv_packet_array.write((uint8_t*)&pack_info); // we only save as received once it has been successfully added to queue
@@ -297,11 +308,10 @@ void send_ack_nonblocking(uint32_t acked_seq, const uint8_t* acked_original_src,
     }
 
     ACKPacket ack;
-    memcpy(ack.header.original_src, DeviceToDeviceComms::get_this_mac(), 6);
+    memcpy(ack.header.original_src, acked_original_src, 6);
     ack.header.packet_type = ACK;
     ack.header.send_towards_server = false;
     ack.header.seq = DeviceToDeviceComms::ack_seq++;
-    memcpy(ack.acked_orig_src, acked_original_src, 6);
     ack.seq = acked_seq;
 
     DeviceToDeviceComms::ack_sends_in_flight++;
@@ -310,22 +320,21 @@ void send_ack_nonblocking(uint32_t acked_seq, const uint8_t* acked_original_src,
     }
 }
 
-int get_length_measurement_packet(MeasurementPacket p) {
+int get_length_measurement_packet(const MeasurementPacket& p) {
     return p.aux_info.measurement_count * sizeof(Measurement) + HEADER_BYTES + AUX_INFO_BYTES_MEASUREMENTS;
 }
 
 
-bool DeviceToDeviceComms::create_measurement_packet(const uint8_t* measurement, size_t measurement_count, MeasurementPacket& output_buffer) { // <------------------ needs checked
+bool DeviceToDeviceComms::create_measurement_packet(const Measurement& measurement, size_t measurement_count, MeasurementPacket& output_buffer) { // <------------------ needs checked
     if(measurement_count > MAX_MEASUREMENTS_PER_PACKET) {Serial.println("ERROR: Trying to add more measurements to a measurement packet than physically possible"); return false;}
+    if(measurement_count == 0) {Serial.println("ERROR: Why? Just why are you trying to make a 0 length packet?"); return false;}
 
-    MeasurementPacket packet;
-    packet.header.packet_type = MEASUREMENTS;
-    packet.header.send_towards_server = true;
-    packet.header.seq = seq++;
-    memcpy(packet.header.original_src,_this_mac,6);
-    packet.aux_info.measurement_count = measurement_count;
-    memcpy(packet.measurements, measurement, measurement_count * sizeof(Measurement));
+    output_buffer.header.packet_type = MEASUREMENTS;
+    output_buffer.header.send_towards_server = true;
+    output_buffer.header.seq = seq++;
+    memcpy(output_buffer.header.original_src,_this_mac,6);
+    output_buffer.aux_info.measurement_count = measurement_count;
+    memcpy(output_buffer.measurements, &measurement, measurement_count * sizeof(Measurement));
 
-    memcpy(&output_buffer, &packet, sizeof(MeasurementPacket)); // copy to output buffer
     return true;
 }

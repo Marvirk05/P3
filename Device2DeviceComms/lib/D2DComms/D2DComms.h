@@ -11,6 +11,7 @@ Library for allowing Device to Device communication in an ESP32 Setup, NOT GENER
 #include <stdint.h>
 #include <shared_mutex> // needed for cyclic list
 #include <mutex>
+#include <atomic> // to get rid of some compiler warnings
 
 
 #define LED_PIN 15
@@ -71,7 +72,6 @@ typedef struct __attribute__((packed)) {
 
 typedef struct __attribute__((packed)) {
     PacketHeader header; // we shouldnt ever need more than a byte to describe this
-    uint8_t acked_orig_src[6];
     uint32_t seq; // sequence number to acknowledge
 } ACKPacket;
 
@@ -94,6 +94,8 @@ private:
     uint8_t* _array;
     size_t _current_head = 0;
     size_t _element_count;
+    size_t _read_ptr = 0; // goes from tail to head
+    size_t _unread_count = 0;
 public:
     /// @brief An array which can be written to infinitely, overwrites old values and holds the last `element_count` elements at a time.
     /// @param element_count Amount of elements the array should be able to hold at once
@@ -126,12 +128,27 @@ public:
         memcpy(output_buffer, _array+index*_element_size, _element_size);
     }
 
+    // Reads the oldest unread element. Returns false if it fails to do so (if there are no more unread elements).
+    bool read_oldest_unread_element(uint8_t* output_buffer, bool advance_ptr = true) {
+        std::unique_lock lk(m);
+        if (_unread_count == 0) {return false;} // cant be read any unread elements if there are none
+        memcpy(output_buffer, _array+_read_ptr*_element_size, _element_size);
+        _read_ptr = (_read_ptr+advance_ptr)%_element_count;
+        if (advance_ptr) _unread_count--;
+        return true;
+    }
+
     /// @brief Writes to the head of the cyclic array, data MUST HAVE SIZE OF element_size
     /// @param data Pointer to the start of the data to write
     void write(const uint8_t* data) {
         std::unique_lock lk(m);
         memcpy(_array+_current_head*_element_size, data, _element_size);
         _current_head = (_current_head+1)%_element_count;
+        if (_unread_count == _element_count) {  // dont increment _unread_count if max possible unread elements is reached
+            _read_ptr = (_read_ptr + 1) % _element_count;
+        } else {
+            _unread_count++; // new element so it is unread
+        }
     }
 
     /// @brief Checks if an element is in the cyclic array. note if checking for pure 0 data this will return true for first few values.
@@ -157,7 +174,7 @@ class DeviceToDeviceComms
 private:
     static inline uint8_t _this_mac[6] = {0};
     static inline uint8_t _devices_connected = 0;
-    static inline uint32_t seq = 0;
+    static inline uint32_t seq = esp_random(); // on reboot measurements being discarded is less likely
     static inline std::mutex sending_lock;
 public:
     static inline std::mutex recv_lock; // needs to be public so OnRecv can use it
@@ -165,8 +182,8 @@ public:
     static inline cyclic_array recv_packet_array{PACKETS_TO_SAVE_AT_ONE_TIME, sizeof(packet_info)};
     
     // technically better if these were private but nah thats annoying
-    static volatile inline uint32_t ack_seq = 0;
-    static volatile inline int ack_sends_in_flight = 0;
+    static inline std::atomic<uint32_t> ack_seq = 0; // the type suppresses compiler warning about ++ and --
+    static inline std::atomic<int> ack_sends_in_flight = 0; // the type suppresses compiler warning about ++ and -- 
 
     static const uint8_t* get_this_mac();
 
@@ -178,11 +195,11 @@ public:
     /// @return true if the receiving end PHY acked, false if error occured and operation failed.
     static bool send_to(const Measurement& p, const uint8_t* receiverMac);
 
-    /// @param p Pointer to first measurement in array
-    /// @param count Amount of paylaods to send
-    /// @param receiverMac The mac address of the device we are sending to.
-    /// @return true if the receiving end PHY acked, false if error occured and operation failed.
-    static bool send_to(const Measurement* p, const size_t count, const uint8_t* receiverMac);
+    // /// @param p Pointer to first measurement in array
+    // /// @param count Amount of paylaods to send
+    // /// @param receiverMac The mac address of the device we are sending to.
+    // /// @return true if the receiving end PHY acked, false if error occured and operation failed.
+    // static bool send_to(const Measurement* p, const size_t count, const uint8_t* receiverMac);
 
     /// @brief Absolutely no fail-safes are in-place for this function so be careful when using. Even if using this function please use a packet header, the first few bytes WILL be interpreted as a packet header.
     /// @param data The start of the array of data to be sent
@@ -192,20 +209,14 @@ public:
     static bool send_raw(const uint8_t* data, size_t len, const uint8_t* mac, uint32_t timeout = TIMEOUT_SEND_MS);
 
     // convenience function allows inserting lists of payloads directly
-    static bool send_to(std::initializer_list<Measurement> payloads, const uint8_t* receiverMac);
+    static void send_to(std::initializer_list<Measurement> list, const uint8_t* mac);
 
     /// @brief Necessary for passing packets along. Note that the packet wont be updated at all, not even seq.
     static bool send_to(const MeasurementPacket& packet, int packet_length, const uint8_t* mac);
 
     /// @brief Makes a list of measurements into a measurement packet, must be handed less than MAX_MEASUREMENTS_PER_PACKET measurements, and output buffer must be of same size as `MeasurementPacket`. Measurements are assumed to be in the same array, so if more than one measurement is given, this only works with arrays.
     /// @return True if succeeded, false otherwise.
-    static bool create_measurement_packet(const uint8_t* measurement, size_t measurement_count, MeasurementPacket& output_buffer);
-
-    /// @brief Simply sends an ack packet to a mac address.
-    /// @param seq The packet getting acknowledged
-    /// @param receiverMac The receivers mac
-    /// @return Whether the packet got accepted by receivers radio
-    static bool send_ack(const uint32_t seq, const uint8_t* receiverMac);
+    static bool create_measurement_packet(const Measurement& measurement, size_t measurement_count, MeasurementPacket& output_buffer);
 
     static bool recv_ack(const uint32_t seq, const uint8_t* orig_src, const uint8_t* from_mac, const uint32_t timeout);
 
@@ -244,5 +255,5 @@ void print_mac(const uint8_t *mac, bool line_end = true);
 void print_packet(const MeasurementPacket &p);
 void print_measurement(const Measurement &p);
 bool validate_measurement_packet(const MeasurementPacket& packet, const int len);
-void send_ack_nonblocking(uint32_t acked_seq, const uint8_t* dst);
+void send_ack_nonblocking(uint32_t acked_seq, const uint8_t* acked_original_src, const uint8_t* dst);
 int get_length_measurement_packet(MeasurementPacket p);

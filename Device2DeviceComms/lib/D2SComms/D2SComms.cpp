@@ -11,8 +11,6 @@ static QueueHandle_t sending_queue;
 void DeviceToServerComms::begin(uint8_t (&wing_devices)[][6], uint8_t devices_on_wing) {
     _D2DComms.begin();
 
-    pinMode(LED_PIN, OUTPUT);
-
     if (devices_on_wing > MAX_DEVICES_PER_WING) {
         Serial.printf("ERROR: More devices on wing than possible: %u, max is %u\n", devices_on_wing, MAX_DEVICES_PER_WING);
         while(1) {digitalWrite(LED_PIN, HIGH); delay(100); digitalWrite(LED_PIN, LOW); delay(100);}
@@ -49,7 +47,7 @@ void DeviceToServerComms::send_received_measurements_to_sending_queue() {
 }
 
 
-bool DeviceToServerComms::send_messages_in_queue() {
+bool DeviceToServerComms::send_messages_in_queue() { ashdbasbdjhbsajhd; // <---------------- should i make it so that when this function is called it runs in a seperate task?
     if(_self_index_on_wing == 0) {
         Serial.println("ERROR: trying to pass on message, but you are server");
         delay(1000);
@@ -61,6 +59,7 @@ bool DeviceToServerComms::send_messages_in_queue() {
     MeasurementPacket packet;
 
     while(xQueuePeek(sending_queue, &packet, 0) == pdTRUE) {
+        if (validate_measurement_packet(packet,sizeof(MeasurementPacket))) {xQueueReceive(sending_queue, &packet, pdMS_TO_TICKS(50)); continue;}; // if packet is invalid remove and continue i PRAY no invalid packets get through
         ////////// SENDING //////////
         for(uint8_t attempts = 0; attempts < SEND_ATTEMPTS_BEFORE_GIVING_UP_PATH; attempts++) {
             if (!_D2DComms.send_to(packet, get_length_measurement_packet(packet), _wing_devices[path_index])) {succeded = false; continue;} 
@@ -73,23 +72,19 @@ bool DeviceToServerComms::send_messages_in_queue() {
             continue;
         }
 
-        if(!succeded && failed_on_same_packet_last_time) {
-            xQueueReceive(sending_queue, &packet, pdMS_TO_TICKS(50)); // just remove packet it has been given numerous attempts. The packet might be the issue.
-            failed_on_same_packet_last_time = false;
-            return false;
-        }
-
         ////////// TERMINATION //////////
-        if(!succeded) {failed_on_same_packet_last_time = true; return false;}  // if failed despite trying multiple paths just give up
-        else {xQueueReceive(sending_queue, &packet, pdMS_TO_TICKS(50)); failed_on_same_packet_last_time = false;} // remove packet from queue now that it has been sent
+        if(!succeded) {return false;}  // if failed despite trying multiple paths just give up
+        else {xQueueReceive(sending_queue, &packet, pdMS_TO_TICKS(50));} // remove packet from queue now that it has been sent
     }
     return true;
 }
 
-bool DeviceToServerComms::send(Measurement& measurement) { // <------------------ needs checked
-    // 1) make measurement into its own packet (probably allow it to accept more than one packet)
-    // 2) add to sending_queue
-    // 3) use the send_messages_in_queue
+/// @brief Measurements have to be made into packets using DeviceToDeviceComms::create_measurement_packet.
+/// @param measurement 
+/// @return Whether succeeded in sending all packets or not.
+bool DeviceToServerComms::send(MeasurementPacket& measurement) { // <------------------ needs checked
+    // 1) add packet to sending_queue
+    // 2) use the send_messages_in_queue
     dsfbhjbdsj; /// <----- so that i remember i needed to do this
 }
 

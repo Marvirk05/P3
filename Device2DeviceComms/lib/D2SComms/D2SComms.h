@@ -6,7 +6,7 @@
 #define SEND_ATTEMPTS_BEFORE_GIVING_UP_PATH 3
 #define PATH_TRIES_BEFORE_GIVING_UP 2
 
-/// @brief Does NOT handle duplicates, duplicates must be handled by server.
+/// @brief Server must be able to handle duplicate packets. Can lose packets due to no cascading ACK. If device A sends to Device B and B crashes after sending an ACK to A, then the packet is lost.
 class DeviceToServerComms
 {
 private:
@@ -15,7 +15,6 @@ private:
     uint8_t _devices_on_wing = 0;
     int8_t _self_index_on_wing;
     uint8_t _this_mac[6];
-    bool failed_on_same_packet_last_time = false;
     void send_received_measurements_to_sending_queue();
 public:
     /// @brief The function to initialize DeviceToServerComms.
