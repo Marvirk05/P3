@@ -14,6 +14,11 @@
 #include <Wire.h>
 #include <arduinoFFT.h>
 
+// Define for FFT
+#define NoOfSamples 48000
+#define Sampling
+
+// Define for the ESP32 -> sensor
 #define SDA_PIN 19 // SDA Pin for I2C data
 #define SCL_PIN 20 // SCL Pin for Clock
 
@@ -91,8 +96,8 @@ void setup() {
     while (true) delay(1000);
   }
 
-  write_register(REG_DATA_FORMAT, 0x08);  // full resolution, +/-2g changed from 0x08 -> 0x0B = +/- 2g -> +/- 16g
-  write_register(REG_DATARATE, 0x0D);     // 100 Hz output data rate changed from 0x0A -> 0x0D = 100 Hz -> 800 Hz
+  write_register(REG_DATA_FORMAT, 0x0B);  // full resolution, +/-2g changed from 0x08 -> 0x0B = +/- 2g -> +/- 16g
+  write_register(REG_DATARATE, 0x0C);     // 100 Hz output data rate changed from 0x0A -> 0x0D = 100 Hz -> 800 Hz. 400 Hz should be sufficient -> 0x0C
   write_register(REG_FIFO_CTL, 0x00);     // bypass mode first, this empties the FIFO so we start clean
   write_register(REG_FIFO_CTL, 0x80);     // stream mode, the FIFO keeps the newest 32 samples
   write_register(REG_POWER_CTL, 0x08);    // measurement mode on
