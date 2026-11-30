@@ -14,7 +14,7 @@ uint8_t this_device_mac[6];
 
 // Must be in ascending order of priority and wings must be segregated so [a1, a2, a3, b1, b2, b3, c1, c2, c3] where a, b, c are wings and 1,2,3 are priorities. Must be DEVICES_PER_WING devices in each wing
 const uint8_t receivers[][6] = { // <------------------------------------------------------ should contain all mac addresses, even the ones we dont send to
-  {0x58, 0xE6, 0xC5, 0xF8, 0x9D, 0x90}, // random nonexistent thing to pretend to be the server
+  {0x58, 0xE6, 0xC5, 0xF8, 0x92, 0x20}, // random nonexistent thing to pretend to be the server
   {0x58, 0xE6, 0xC5, 0xF8, 0x9D, 0x80},
   {0x58, 0xE6, 0xC5, 0xF7, 0x4D, 0x20},
   {0x58, 0xE6, 0xC5, 0xF8, 0x92, 0xC8}
