@@ -93,21 +93,21 @@ bool DeviceToDeviceComms::recv_ack(const uint32_t seq, const uint8_t* orig_src, 
             return true;
         }
         delay(timeout/5);
-    } while (millis() < start_time + timeout);
+    } while (millis()-start_time < timeout);
     return false;
 }
 
 bool DeviceToDeviceComms::send_to(const Measurement& p, const uint8_t* receiverMac) {
     MeasurementPacket packet;
     DeviceToDeviceComms::create_measurement_packet(p, 1, packet);
-    return send_to(packet, 1, receiverMac);
+    return send_to(packet, sizeof(Measurement), receiverMac);
 }
 
 void DeviceToDeviceComms::send_to(std::initializer_list<Measurement> list, const uint8_t* mac) {
     for (size_t i = 0; i < list.size(); i++) {
         MeasurementPacket packet;
         DeviceToDeviceComms::create_measurement_packet(list.begin()[i], 1, packet);
-        send_to(packet, list.size(), mac);
+        send_to(packet, list.size()*sizeof(Measurement), mac);
     }
     return;
 }
@@ -207,7 +207,7 @@ void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len) {
     memcpy(item.src_mac, info->src_addr, 6);
     item.rssi = info->rx_ctrl->rssi;
     memcpy(&item.data, data, len);
-    if (hdr->packet_type == MEASUREMENTS) {// the first byte should always be packet type
+    if (hdr->packet_type == MEASUREMENTS) {
         if (!validate_measurement_packet( *((const MeasurementPacket*)data), len)) {Serial.println("Received packet couldnt be validated"); return;}
     } else if (hdr->packet_type == ACK) {
         if(len < sizeof(ACKPacket)) {Serial.println("Received invalid ACK packet."); return;} // ACK Packet is invalid
@@ -224,7 +224,7 @@ void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len) {
         DeviceToDeviceComms::ACK_array.write((uint8_t*)&ack_info);
 
         // debug print
-        Serial.printf("Received ACK for packet_seq: %u\n", ack_packet->seq);
+        Serial.printf("Received ACK for packet_seq: %lu\n", ack_packet->seq);
         return;
     } else {
         Serial.print("Payload received is of unknown format: ");
@@ -278,7 +278,7 @@ void print_measurement(const Measurement &p) {
 }
 
 void print_packet(const MeasurementPacket &p) {
-    Serial.printf("\torig_src=%02X:%02X:%02X:%02X:%02X:%02X\n\tmeasurement_count=%u\n\tsend_towards_server=%d\n\tpacket_sequence=%u\n\tMeasurements:", 
+    Serial.printf("\torig_src=%02X:%02X:%02X:%02X:%02X:%02X\n\tmeasurement_count=%u\n\tsend_towards_server=%d\n\tpacket_sequence=%lu\n\tMeasurements:", 
         p.header.original_src[0],p.header.original_src[1],p.header.original_src[2], p.header.original_src[3],p.header.original_src[4],p.header.original_src[5], 
         p.aux_info.measurement_count, p.header.send_towards_server, p.header.seq
     );
@@ -295,7 +295,7 @@ bool validate_measurement_packet(const MeasurementPacket& packet, const int len)
     if ((len-PACKET_MIN_LEN)%sizeof(Measurement) != 0) {Serial.printf("Invalid packet length: %u\n", len); return false;}
     if (packet.aux_info.measurement_count > MAX_MEASUREMENTS_PER_PACKET) {Serial.printf("More measurements than possible: %u\n", packet.aux_info.measurement_count); return false;}
     if ((len - PACKET_MIN_LEN) / sizeof(Measurement) != packet.aux_info.measurement_count) {Serial.printf("Measurement packet length (%u) doesnt match length from measurement count (%u*%u+%i=%i)\n", len, packet.aux_info.measurement_count, sizeof(Measurement), PACKET_MIN_LEN, packet.aux_info.measurement_count*sizeof(Measurement)+PACKET_MIN_LEN); return false;}
-    if (!esp_now_is_peer_exist(packet.header.original_src)) {Serial.print("Packet source not recognized: "); print_mac(packet.header.original_src);}
+    if (!esp_now_is_peer_exist(packet.header.original_src)) {Serial.print("Packet source not recognized: "); print_mac(packet.header.original_src); return false;}
     return true;
 }
 

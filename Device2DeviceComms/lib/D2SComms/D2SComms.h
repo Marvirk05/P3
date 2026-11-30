@@ -22,15 +22,11 @@ public:
     /// @param devices_on_wing The amount of devices on wing (including server and self)
     void begin(const uint8_t (&wing_devices)[][6], uint8_t devices_on_wing);
 
-    /// @brief Send both new and old messages
-    /// @return If all messages are sent and acknowledged this returns `true`, `false` otherwise.
-    bool send();
-
     bool send_messages_in_queue();
+    bool sendall();
 
-    bool recv();
-
-    void register_wing_devices();
+    bool add_to_queue(MeasurementPacket& measurement);
+    bool add_to_queue(Measurement& measurement);
 };
 
 //////////////////////////////////// EXTRA FUNCTIONS ////////////////////////////////////

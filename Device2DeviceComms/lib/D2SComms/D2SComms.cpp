@@ -51,7 +51,7 @@ void DeviceToServerComms::send_received_measurements_to_sending_queue() {
 }
 
 
-bool DeviceToServerComms::send_messages_in_queue() { ashdbasbdjhbsajhd; // <---------------- should i make it so that when this function is called it runs in a seperate task?
+bool DeviceToServerComms::send_messages_in_queue() { // <---------------- should i make it so that when this function is called it runs in a seperate task?
     if(_self_index_on_wing == 0) {
         Serial.println("ERROR: trying to pass on message, but you are server");
         delay(1000);
@@ -63,7 +63,7 @@ bool DeviceToServerComms::send_messages_in_queue() { ashdbasbdjhbsajhd; // <----
     MeasurementPacket packet;
 
     while(xQueuePeek(sending_queue, &packet, 0) == pdTRUE) {
-        if (validate_measurement_packet(packet,sizeof(MeasurementPacket))) {xQueueReceive(sending_queue, &packet, pdMS_TO_TICKS(50)); continue;}; // if packet is invalid remove and continue i PRAY no invalid packets get through
+        if (!validate_measurement_packet(packet,get_length_measurement_packet(packet))) {xQueueReceive(sending_queue, &packet, pdMS_TO_TICKS(50)); continue;}; // if packet is invalid remove and continue i PRAY no invalid packets get through
         ////////// SENDING //////////
         for(uint8_t attempts = 0; attempts < SEND_ATTEMPTS_BEFORE_GIVING_UP_PATH; attempts++) {
             if (!_D2DComms.send_to(packet, get_length_measurement_packet(packet), _wing_devices[path_index])) {succeded = false; continue;} 
@@ -83,15 +83,24 @@ bool DeviceToServerComms::send_messages_in_queue() { ashdbasbdjhbsajhd; // <----
     return true;
 }
 
-/// @brief Measurements have to be made into packets using DeviceToDeviceComms::create_measurement_packet.
-/// @param measurement 
-/// @return Whether succeeded in sending all packets or not.
-bool DeviceToServerComms::send(MeasurementPacket& measurement) { // <------------------ needs checked
-    // 1) add packet to sending_queue
-    // 2) use the send_messages_in_queue
-    dsfbhjbdsj; /// <----- so that i remember i needed to do this
+bool DeviceToServerComms::add_to_queue(MeasurementPacket& measurement) { /// <--------------------------------------------------------------------- so that i remember i needed to check this
+    if (!validate_measurement_packet(measurement, get_length_measurement_packet(measurement))) {return false;};
+    return xQueueSend(sending_queue, &measurement, pdMS_TO_TICKS(TIMEOUT_RECV_MS)) == pdTRUE;
 }
 
+bool DeviceToServerComms::add_to_queue(Measurement& measurement) { /// <--------------------------------------------------------------------- so that i remember i needed to check this
+    MeasurementPacket packet;
+    _D2DComms.create_measurement_packet(measurement,1,packet);
+    if (!validate_measurement_packet(packet, get_length_measurement_packet(packet))) {return false;};
+    return xQueueSend(sending_queue, &packet, pdMS_TO_TICKS(TIMEOUT_RECV_MS)) == pdTRUE;
+}
+
+/// @brief Sends received messages to queue and then sends all messages
+/// @return 
+bool DeviceToServerComms::sendall() {
+    send_received_measurements_to_sending_queue();
+    return send_messages_in_queue();
+}
 
 //////////////// Extra functions ////////////////
 int mac_index_in_list(const uint8_t (&list)[][6], int len, const uint8_t *mac) {

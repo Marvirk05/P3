@@ -174,7 +174,7 @@ class DeviceToDeviceComms
 private:
     static inline uint8_t _this_mac[6] = {0};
     static inline uint8_t _devices_connected = 0;
-    static inline uint32_t seq = esp_random(); // on reboot measurements being discarded is less likely
+    static inline uint32_t seq = esp_random();  fdsbhbdjsfbjdhsjbfjhsbdfbdsjhf why does this not seem to update?// on reboot measurements being discarded is less likely
     static inline std::mutex sending_lock;
 public:
     static inline std::mutex recv_lock; // needs to be public so OnRecv can use it
@@ -256,4 +256,4 @@ void print_packet(const MeasurementPacket &p);
 void print_measurement(const Measurement &p);
 bool validate_measurement_packet(const MeasurementPacket& packet, const int len);
 void send_ack_nonblocking(uint32_t acked_seq, const uint8_t* acked_original_src, const uint8_t* dst);
-int get_length_measurement_packet(MeasurementPacket p);
+int get_length_measurement_packet(const MeasurementPacket& p);
