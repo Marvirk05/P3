@@ -56,7 +56,7 @@ void DeviceToServerComms::send_received_measurements_to_sending_queue() {
 
 
 bool DeviceToServerComms::send_messages_in_queue() { // <---------------- should i make it so that when this function is called it runs in a seperate task?
-    if (is_server) {Serial.println("Cannot send as server"); return;}
+    if (is_server) {Serial.println("Cannot send as server"); return false;}
     if(_self_index_on_wing == 0) {
         Serial.println("ERROR: trying to pass on message, but you are server");
         delay(1000);
@@ -89,13 +89,13 @@ bool DeviceToServerComms::send_messages_in_queue() { // <---------------- should
 }
 
 bool DeviceToServerComms::add_to_queue(MeasurementPacket& measurement) { /// <--------------------------------------------------------------------- so that i remember i needed to check this
-    if (is_server) {Serial.println("Cannot send as server"); return;}
+    if (is_server) {Serial.println("Cannot send as server"); return false;}
     if (!validate_measurement_packet(measurement, get_length_measurement_packet(measurement))) {return false;};
     return xQueueSend(sending_queue, &measurement, pdMS_TO_TICKS(TIMEOUT_RECV_MS)) == pdTRUE;
 }
 
 bool DeviceToServerComms::add_to_queue(Measurement& measurement) { /// <--------------------------------------------------------------------- so that i remember i needed to check this
-    if (is_server) {Serial.println("Cannot send as server"); return;}
+    if (is_server) {Serial.println("Cannot send as server"); return false;}
     MeasurementPacket packet;
     _D2DComms.create_measurement_packet(measurement,1,packet);
     if (!validate_measurement_packet(packet, get_length_measurement_packet(packet))) {return false;};
@@ -105,13 +105,13 @@ bool DeviceToServerComms::add_to_queue(Measurement& measurement) { /// <--------
 /// @brief Sends received messages to queue and then sends all messages
 /// @return 
 bool DeviceToServerComms::sendall() {
-    if (is_server) {Serial.println("Cannot send as server"); return;}
+    if (is_server) {Serial.println("Cannot send as server"); return false;}
     send_received_measurements_to_sending_queue();
     return send_messages_in_queue();
 }
 
 bool DeviceToServerComms::send_received_to_recv_buffer() {
-    if (!is_server) {Serial.println("You are not server, you should not receive"); return;}
+    if (!is_server) {Serial.println("You are not server, you should not receive"); return false;}
     size_t max_space_for_measurements = recv_buffer.get_element_count()-recv_buffer.get_unread_count();
     size_t available_packet_count = _D2DComms.messages_waiting();
     RxItem it;
@@ -142,7 +142,7 @@ bool DeviceToServerComms::send_received_to_recv_buffer() {
 }
 
 int DeviceToServerComms::recv(Measurement* output_array, int output_array_max_measurements) {
-    if (!is_server) {Serial.println("You are not server, you should not receive (maybe you meant to use D2DComms recv?)"); return;}
+    if (!is_server) {Serial.println("You are not server, you should not receive (maybe you meant to use D2DComms recv?)"); return 0;}
     if(output_array_max_measurements <= 0) {Serial.println("Given 0 or negative max length"); return 0;}
     size_t index = 0;
     size_t packets_sent_to_output = 0;
