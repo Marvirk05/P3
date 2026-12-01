@@ -8,28 +8,14 @@
     SCL -> GPIO20,
     CS  -> 3V3, 
     SDO -> GND (address 0x53)
-
-  Idea:
-    Raw samples are NOT kept. The recording is cut into back-to-back blocks of FFT_SAMPLES samples
-    (no overlap, no gaps). Every block is turned into a power spectrum, added to a running total,
-    and then thrown away. At the end of the run the averaged spectrum is printed.
-    Memory use therefore depends on FFT_SAMPLES, not on how long you record.
-
-  Tasks (higher number = higher priority):
-    samplingTask (4): empties the sensor FIFO every POLL_MS and fills the current block
-    packetTask   (3): handles ESP-NOW packets that the receive callback put in a queue
-    fftTask      (2): runs the FFT on a finished block (long job, may be interrupted by the other two)
-    The Wi-Fi/ESP-NOW tasks of the system run at an even higher priority and are not affected by these.
-
-  Only samplingTask (and setup(), before the tasks start) may use Wire.
 */
 
 #include <Wire.h>
 #include <arduinoFFT.h>
 
 // SETTINGS
-#define RECORD_SECONDS        10      // How long one run lasts. Rounded to whole FFT blocks. (Since FFT only works on sample sizes to the power of two)
-#define AUTO_RESTART          0       // 0 = record once, then idle. 1 = start a new run after a pause
+#define RECORD_SECONDS        60      // How long one run lasts. Rounded to whole FFT blocks (one block = 2.56 s at the default settings). Every block prints 511 lines.
+#define AUTO_RESTART          0       // Only used by the example in loop(). 0 = measure once, then idle. 1 = measure again after a pause
 #define AUTO_RESTART_PAUSE_MS 5000
 
 #define FFT_SAMPLES           1024    // MUST be a power of 2. Resolution = SAMPLING_FREQ / FFT_SAMPLES (0.39 Hz at 400 Hz)
@@ -37,8 +23,10 @@
 #define SAMPLING_FREQ         400.0f  // Must match ODR_CODE (checked below)
 #define FFT_AXIS              2       // 0 = X, 1 = Y, 2 = Z
 
+#define PRINT_SPECTRUM        1       // 1 = print every point of every block's spectrum on Serial as "F,block,freq_Hz,amplitude_g"
+
 // PEAK DETECTION
-#define MAX_PEAKS             10      // Print at most this many peaks (the strongest ones)
+#define MAX_PEAKS             10      // Size of the peak array used in loop(). measurePeaks() itself takes any size.
 #define PEAK_MIN_G            0.002f  // A peak must be at least this large (absolute, in g) ...
 #define PEAK_REL_MIN          0.10f   // ... and at least this fraction of the strongest peak (0.10 = 10 %)
 
@@ -46,6 +34,12 @@
 
 static_assert((FFT_SAMPLES & (FFT_SAMPLES - 1)) == 0, "FFT_SAMPLES must be a power of 2");
 static_assert(SAMPLING_FREQ == 3200.0f / (1 << (15 - (ODR_CODE & 0x0F))), "SAMPLING_FREQ does not match ODR_CODE");
+
+// One spectral peak
+struct Peak {
+  float freq;   // Hz
+  float amp;    // g
+};
 
 // Define for the ESP32 -> sensor
 #define SDA_PIN 19 // SDA Pin for I2C data
@@ -67,17 +61,17 @@ static_assert(SAMPLING_FREQ == 3200.0f / (1 << (15 - (ODR_CODE & 0x0F))), "SAMPL
 
 
 // BUFFERS
-float   vReal[FFT_SAMPLES];        // FFT input, then magnitudes
+float   vReal[FFT_SAMPLES];        // FFT input, then the amplitude spectrum in g (first half of the array)
 float   vImag[FFT_SAMPLES];        // FFT imaginary part
-float   accum[FFT_SAMPLES / 2];    // Running sum of power per bin
 int16_t sampleBuf[FFT_SAMPLES];    // Block being filled by the sampling task (raw LSB, one axis)
 ArduinoFFT<float> FFT = ArduinoFFT<float>(vReal, vImag, FFT_SAMPLES, SAMPLING_FREQ);
 
 // SHARED STATE
 TaskHandle_t fftTaskHandle;
+TaskHandle_t samplingTaskHandle;
 uint32_t blocksTarget = 1;                 // Number of blocks in one run (set in setup)
 volatile bool     fftBusy = false;         // true from "block handed over" until the FFT task has used vReal[]
-volatile bool     runFinished = false;     // true when the peaks have been printed
+volatile bool     runFinished = true;      // true while idle / when the last run is complete (the last block's spectrum is in vReal[])
 volatile uint32_t blocksHandedOver = 0;
 volatile uint32_t blocksDone = 0;
 uint16_t sampleIdx = 0;                    // Only used by the sampling task
@@ -129,12 +123,10 @@ void restartFifo() {
 
 // Recording
 void beginRun() {
-  memset(accum, 0, sizeof(accum));
   blocksHandedOver = 0;
   blocksDone = 0;
   sampleIdx = 0;
   fftBusy = false;
-  runFinished = false;
 
   write_register(REG_POWER_CTL, 0x00);   // standby while the FIFO is reset
   restartFifo();
@@ -159,6 +151,7 @@ void handOverBlock() {
 
 void samplingTask(void *pv) {
   for (;;) {
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);   // sleep until measurePeaks() asks for a run
     beginRun();
 
     while (blocksHandedOver < blocksTarget) {
@@ -185,66 +178,16 @@ void samplingTask(void *pv) {
       vTaskDelay(pdMS_TO_TICKS(POLL_MS));
     }
 
-    write_register(REG_POWER_CTL, 0x00); // measurement off
-
-    while (!runFinished) vTaskDelay(pdMS_TO_TICKS(50));  // wait for the FFT task to finish the last block
-
-#if AUTO_RESTART
-    vTaskDelay(pdMS_TO_TICKS(AUTO_RESTART_PAUSE_MS));
-#else
-    vTaskDelete(NULL);                   // Done.
-#endif
+    write_register(REG_POWER_CTL, 0x00); // measurement off, then back to sleep until the next run
   }
 }
 
 // FFT
-void reportPeaks() {
+// Prints every point of the current block's amplitude spectrum (DC bin skipped) as "F,block,freq_Hz,amplitude_g"
+void printSpectrum(uint32_t block) {
   const float binHz = SAMPLING_FREQ / FFT_SAMPLES;
-  const uint32_t n = blocksDone;
-  const uint16_t half = FFT_SAMPLES / 2;
-
-  // mean power -> amplitude in g (Hann window: amplitude = 4 * |X| / N, valid for a steady sine)
-  for (uint16_t k = 0; k < half; k++) {
-    accum[k] = sqrtf(accum[k] / n) * 4.0f / FFT_SAMPLES;
-  }
-
-  // Strongest bin (skip DC), used for the relative threshold
-  float maxAmp = 0.0f;
-  for (uint16_t k = 1; k < half; k++) {
-    if (accum[k] > maxAmp) maxAmp = accum[k];
-  }
-  float threshold = PEAK_REL_MIN * maxAmp;
-  if (threshold < PEAK_MIN_G) threshold = PEAK_MIN_G;
-
-  // Find local maxima above the threshold and keep the MAX_PEAKS strongest, sorted strongest first
-  float peakHz[MAX_PEAKS];
-  float peakAmp[MAX_PEAKS];
-  uint8_t count = 0;
-
-  for (uint16_t k = 1; k < half - 1; k++) {
-    float a = accum[k - 1], b = accum[k], c = accum[k + 1];
-    if (!(b > a && b >= c && b >= threshold)) continue;   // not a peak
-
-    // Refine the frequency with a parabola through the 3 bins around the peak
-    float den = a - 2.0f * b + c;
-    float delta = (den != 0.0f) ? 0.5f * (a - c) / den : 0.0f;
-    float hz = (k + delta) * binHz;
-
-    // Insert into the sorted list (drops the weakest one if the list is full)
-    uint8_t pos = (count < MAX_PEAKS) ? count : MAX_PEAKS - 1;
-    if (count == MAX_PEAKS && b <= peakAmp[pos]) continue;
-    if (count < MAX_PEAKS) count++;
-    while (pos > 0 && peakAmp[pos - 1] < b) {
-      peakAmp[pos] = peakAmp[pos - 1];
-      peakHz[pos]  = peakHz[pos - 1];
-      pos--;
-    }
-    peakAmp[pos] = b;
-    peakHz[pos]  = hz;
-  }
-
-  for (uint8_t i = 0; i < count; i++) {
-    Serial.printf("P,%.2f,%.5f\n", peakHz[i], peakAmp[i]);
+  for (uint16_t k = 1; k < FFT_SAMPLES / 2; k++) {
+    Serial.printf("F,%lu,%.3f,%.5f\n", (unsigned long)block, k * binHz, vReal[k]);
   }
 }
 
@@ -256,16 +199,72 @@ void fftTask(void *pv) {
     FFT.windowing(FFTWindow::Hann, FFTDirection::Forward);  vTaskDelay(1);
     FFT.compute(FFTDirection::Forward);                     vTaskDelay(1);
     FFT.complexToMagnitude();
-    for (uint16_t k = 0; k < FFT_SAMPLES / 2; k++) accum[k] += vReal[k] * vReal[k];
+
+    // magnitude -> amplitude in g (Hann window: amplitude = 4 * |X| / N, valid for a steady sine)
+    for (uint16_t k = 0; k < FFT_SAMPLES / 2; k++) vReal[k] *= 4.0f / FFT_SAMPLES;
+
+    const uint32_t block = blocksDone + 1;
+#if PRINT_SPECTRUM
+    printSpectrum(block);
+#endif
 
     fftBusy = false;                          // vReal[] is free again; the sampling task may hand over the next block
-    blocksDone = blocksDone + 1;
+    blocksDone = block;
 
-    if (blocksDone >= blocksTarget) {
-      reportPeaks();
-      runFinished = true;
-    }
+    if (blocksDone >= blocksTarget) runFinished = true;   // last block done (its spectrum stays in vReal[])
   }
+}
+
+// Peak search
+// Looks for local maxima in an amplitude spectrum (first FFT_SAMPLES / 2 entries, in g) and writes the strongest
+// ones to out[], strongest first. Returns how many were written (0 .. maxOut).
+uint8_t findPeaks(const float *spec, Peak *out, uint8_t maxOut) {
+  if (maxOut == 0) return 0;
+  const float binHz = SAMPLING_FREQ / FFT_SAMPLES;
+  const uint16_t half = FFT_SAMPLES / 2;
+
+  // Strongest bin (skip DC), used for the relative threshold
+  float maxAmp = 0.0f;
+  for (uint16_t k = 1; k < half; k++) {
+    if (spec[k] > maxAmp) maxAmp = spec[k];
+  }
+  float threshold = PEAK_REL_MIN * maxAmp;
+  if (threshold < PEAK_MIN_G) threshold = PEAK_MIN_G;
+
+  uint8_t count = 0;
+  for (uint16_t k = 1; k < half - 1; k++) {
+    float a = spec[k - 1], b = spec[k], c = spec[k + 1];
+    if (!(b > a && b >= c && b >= threshold)) continue;   // not a peak
+
+    // Refine the frequency with a parabola through the 3 bins around the peak
+    float den = a - 2.0f * b + c;
+    float delta = (den != 0.0f) ? 0.5f * (a - c) / den : 0.0f;
+
+    // Insert into the sorted list (drops the weakest one if the list is full)
+    uint8_t pos = (count < maxOut) ? count : maxOut - 1;
+    if (count == maxOut && b <= out[pos].amp) continue;
+    if (count < maxOut) count++;
+    while (pos > 0 && out[pos - 1].amp < b) {
+      out[pos] = out[pos - 1];
+      pos--;
+    }
+    out[pos].amp  = b;
+    out[pos].freq = (k + delta) * binHz;
+  }
+  return count;
+}
+
+// Records one run (RECORD_SECONDS), printing the spectrum of every block on the way (if PRINT_SPECTRUM),
+// and returns the peaks of the last block.
+// Fills peaks[] with up to maxPeaks entries, strongest first, and returns how many it found.
+// Returns 0 straight away if a run is already in progress.
+uint8_t measurePeaks(Peak *peaks, uint8_t maxPeaks) {
+  if (!runFinished) return 0;                 // a run is already going
+  runFinished = false;
+  xTaskNotifyGive(samplingTaskHandle);        // wake the sampling task
+  while (!runFinished) vTaskDelay(pdMS_TO_TICKS(50));   // wait for the FFT task to finish the last block
+
+  return findPeaks(vReal, peaks, maxPeaks);   // vReal[] still holds the last block's spectrum
 }
 
 void setup() {
@@ -289,10 +288,22 @@ void setup() {
   if (blocksTarget < 1) blocksTarget = 1;
 
   // Stack sizes are in bytes. Priorities: sampling 4 > fft 2
-  xTaskCreate(fftTask,      "fft",      6144, NULL, 2, &fftTaskHandle);  // created first: the sampling task needs its handle
-  xTaskCreate(samplingTask, "sampling", 3072, NULL, 4, NULL);
+  xTaskCreate(fftTask,      "fft",      6144, NULL, 2, &fftTaskHandle);       // created first: the sampling task needs its handle
+  xTaskCreate(samplingTask, "sampling", 3072, NULL, 4, &samplingTaskHandle);  // sleeps until measurePeaks() is called
 }
 
+// Example of how to use measurePeaks()
 void loop() {
-  delay(1000);   // Everything happens in the tasks
+  Peak peaks[MAX_PEAKS];
+  uint8_t n = measurePeaks(peaks, MAX_PEAKS);
+
+  for (uint8_t i = 0; i < n; i++) {
+    Serial.printf("P,%.2f,%.5f\n", peaks[i].freq, peaks[i].amp);
+  }
+
+#if AUTO_RESTART
+  delay(AUTO_RESTART_PAUSE_MS);
+#else
+  while (true) delay(1000);                // measure once, then idle
+#endif
 }
