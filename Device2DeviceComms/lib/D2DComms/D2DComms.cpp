@@ -269,7 +269,7 @@ void print_mac(const uint8_t *mac, bool line_end) {
 }
 
 void print_measurement(const Measurement &p) {
-    Serial.printf("(time: %10lu, acceleration: {x: %2i, y: %2i, z: %2i}, battery_percent: %2u)", p.time, p.acceleration[0], p.acceleration[1], p.acceleration[2], p.battery_percent);
+    Serial.printf("(time: %10lu, acceleration: {x: %2i, y: %2i, z: %2i}, battery_percent: %2u, device_nr: %u)", p.time, p.acceleration[0], p.acceleration[1], p.acceleration[2], p.battery_percent, p.device_nr);
 }
 
 void print_packet(const MeasurementPacket &p) {
@@ -331,4 +331,12 @@ bool DeviceToDeviceComms::create_measurement_packet(const Measurement& measureme
     memcpy(output_buffer.measurements, &measurement, measurement_count * sizeof(Measurement));
 
     return true;
+}
+
+void DeviceToDeviceComms::set_device_nr(int new_value) {
+    device_nr = new_value;
+}
+
+int DeviceToDeviceComms::get_device_nr() {
+    return device_nr;
 }

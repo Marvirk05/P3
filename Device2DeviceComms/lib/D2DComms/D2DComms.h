@@ -45,6 +45,7 @@ typedef struct __attribute__((packed)) {
     uint32_t time; // either milis or micros depending on required resolution
     int16_t  acceleration[3];
     uint8_t battery_percent;
+    uint8_t device_nr;
 } Measurement;
 
 typedef struct __attribute__((packed)) {
@@ -184,6 +185,7 @@ private:
     static inline uint8_t _devices_connected = 0;
     static inline uint32_t seq = 0;
     static inline std::mutex sending_lock;
+    static inline int device_nr = -1;
 public:
     static inline QueueHandle_t rxACKEDQueue = nullptr;
 
@@ -254,6 +256,10 @@ public:
 
     // Returns true if there are any messages waiting in the queue, false otherwise.
     static bool has_message();
+
+    static int get_device_nr();
+
+    static void set_device_nr(const int new_value);
 };
 
 //////////////////////////////////// CALLBACKS ////////////////////////////////////

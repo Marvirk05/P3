@@ -43,7 +43,7 @@ void setup() {
   }
 
   delay(1000);
-  D2SComms.begin(receivers, NUM_RECEIVERS);
+  D2SComms.begin(&receivers[0], NUM_RECEIVERS, &receivers[0], NUM_RECEIVERS);
 }
 
 #define RECEIVE_ARRAY_SIZE 10
@@ -51,9 +51,9 @@ Measurement receive_array[RECEIVE_ARRAY_SIZE] = {0};
 int measurements_received;
 void loop() {
   Measurement p[3] = {
-    {micros(), {5,3,6}, 20},
-    {micros(), {5,4,6}, 19},
-    {micros(), {3,4,6}, 18}
+    {micros(), {5,3,6}, 20, D2SComms._device_nr},
+    {micros(), {5,4,6}, 19, D2SComms._device_nr},
+    {micros(), {3,4,6}, 18, D2SComms._device_nr}
   };
   
   

@@ -10,7 +10,7 @@ static QueueHandle_t sending_queue;
 
 //////////////////////////////////////////////////////////////////////////// Main class functions ////////////////////////////////////////////////////////////////////////////
 
-void DeviceToServerComms::begin(const uint8_t (&wing_devices)[][6], uint8_t devices_on_wing) {
+void DeviceToServerComms::begin(const uint8_t (*full_device_mac_list)[6], uint8_t full_device_mac_list_len, const uint8_t (*wing_devices)[6], uint8_t devices_on_wing) {
     _D2DComms.begin();
 
     if (devices_on_wing > MAX_DEVICES_PER_WING) {
@@ -26,6 +26,10 @@ void DeviceToServerComms::begin(const uint8_t (&wing_devices)[][6], uint8_t devi
     }
 
     WiFi.macAddress(_this_mac);
+
+    
+    _device_nr = mac_index_in_list(full_device_mac_list, full_device_mac_list_len, _this_mac);
+    _D2DComms.set_device_nr(_device_nr);
 
     _self_index_on_wing = mac_index_in_list(wing_devices, devices_on_wing, _this_mac);
     if (_self_index_on_wing < 0) {
@@ -157,7 +161,7 @@ int DeviceToServerComms::recv(Measurement* output_array, int output_array_max_me
 }
 
 //////////////// Extra functions ////////////////
-int mac_index_in_list(const uint8_t (&list)[][6], int len, const uint8_t *mac) {
+int mac_index_in_list(const uint8_t (*list)[6], int len, const uint8_t *mac) {
     for (int i = 0; i < len; i++) {
         if (memcmp(list[i], mac, 6) == 0) {
             return i;
