@@ -43,7 +43,8 @@ enum : uint8_t { MEASUREMENTS = 1, ACK = 2};
 
 typedef struct __attribute__((packed)) {
     uint32_t time; // either milis or micros depending on required resolution
-    int16_t  acceleration[3];
+    float frequency;
+    float strength;
     uint8_t battery_percent;
     uint8_t device_nr;
 } Measurement;
