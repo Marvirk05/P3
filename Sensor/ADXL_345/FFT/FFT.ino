@@ -25,13 +25,11 @@
 */
 
 #include <Wire.h>
-#include <WiFi.h>
-#include <esp_now.h>
 #include <arduinoFFT.h>
 
 // SETTINGS
-#define RECORD_SECONDS        60      // How long one run lasts. Rounded to whole FFT blocks. (Since FFT only works on sample sizes to the power of two)
-#define AUTO_RESTART          0       // 0 = record once, then idle (ESP-NOW keeps listening). 1 = start a new run after a pause
+#define RECORD_SECONDS        10      // How long one run lasts. Rounded to whole FFT blocks. (Since FFT only works on sample sizes to the power of two)
+#define AUTO_RESTART          0       // 0 = record once, then idle. 1 = start a new run after a pause
 #define AUTO_RESTART_PAUSE_MS 5000
 
 #define FFT_SAMPLES           1024    // MUST be a power of 2. Resolution = SAMPLING_FREQ / FFT_SAMPLES (0.39 Hz at 400 Hz)
@@ -39,7 +37,11 @@
 #define SAMPLING_FREQ         400.0f  // Must match ODR_CODE (checked below)
 #define FFT_AXIS              2       // 0 = X, 1 = Y, 2 = Z
 
-#define PRINT_SPECTRUM        1       // 1 = print the whole averaged spectrum at the end as "F,freq_Hz,amplitude_g"
+// PEAK DETECTION
+#define MAX_PEAKS             10      // Print at most this many peaks (the strongest ones)
+#define PEAK_MIN_G            0.002f  // A peak must be at least this large (absolute, in g) ...
+#define PEAK_REL_MIN          0.10f   // ... and at least this fraction of the strongest peak (0.10 = 10 %)
+
 #define POLL_MS               10      // How often the FIFO is emptied. The FIFO holds 32 samples (80 ms at 400 Hz)
 
 static_assert((FFT_SAMPLES & (FFT_SAMPLES - 1)) == 0, "FFT_SAMPLES must be a power of 2");
@@ -63,18 +65,6 @@ static_assert(SAMPLING_FREQ == 3200.0f / (1 << (15 - (ODR_CODE & 0x0F))), "SAMPL
 // Below is listed the value which is used to convert bits to g 
 #define SCALE_G_PER_LSB  0.0039f // 0.0039 g for each LSB
 
-/*
-// ESP-NOW
-// Uses the default Wi-Fi channel (1), same as the ESP32_NOW_Serial example. If your sender uses another channel, set it here too.
-struct EspNowMsg {
-  uint8_t mac[6];
-  uint8_t len;
-  uint8_t data[250];
-};
-QueueHandle_t rxQueue;
-volatile uint32_t rxDropped = 0;   // Packets lost because the queue was full
-*/
-
 
 // BUFFERS
 float   vReal[FFT_SAMPLES];        // FFT input, then magnitudes
@@ -87,13 +77,9 @@ ArduinoFFT<float> FFT = ArduinoFFT<float>(vReal, vImag, FFT_SAMPLES, SAMPLING_FR
 TaskHandle_t fftTaskHandle;
 uint32_t blocksTarget = 1;                 // Number of blocks in one run (set in setup)
 volatile bool     fftBusy = false;         // true from "block handed over" until the FFT task has used vReal[]
-volatile bool     runFinished = false;     // true when the final report has been printed
+volatile bool     runFinished = false;     // true when the peaks have been printed
 volatile uint32_t blocksHandedOver = 0;
 volatile uint32_t blocksDone = 0;
-volatile uint32_t missedBlocks = 0;        // Blocks dropped because the FFT was still busy (should stay 0)
-volatile uint32_t overruns = 0;            // Sensor FIFO overruns (should stay 0)
-uint32_t samplesRead = 0;
-uint32_t runStartUs = 0, runEndUs = 0;
 uint16_t sampleIdx = 0;                    // Only used by the sampling task
 
 // I2C helpers
@@ -141,40 +127,11 @@ void restartFifo() {
 }
 
 
-/*
-// ESP-NOW receive
-// Runs in the Wi-Fi task: keep it SHORT. Only copy the packet into the queue.
-#if ESP_ARDUINO_VERSION_MAJOR >= 3
-void onEspNowRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len) {
-  const uint8_t *mac = info->src_addr;
-#else
-void onEspNowRecv(const uint8_t *mac, const uint8_t *data, int len) {
-#endif
-  EspNowMsg m;
-  memcpy(m.mac, mac, 6);
-  m.len = (len > (int)sizeof(m.data)) ? sizeof(m.data) : (uint8_t)len;
-  memcpy(m.data, data, m.len);
-  if (xQueueSend(rxQueue, &m, 0) != pdTRUE) rxDropped = rxDropped + 1;
-}
-*/
-
-void packetTask(void *pv) {
-  EspNowMsg m;
-  for (;;) {
-    if (xQueueReceive(rxQueue, &m, portMAX_DELAY) == pdTRUE) {
-      handleEspNowPacket(m);
-    }
-  }
-}
-
 // Recording
 void beginRun() {
   memset(accum, 0, sizeof(accum));
   blocksHandedOver = 0;
   blocksDone = 0;
-  missedBlocks = 0;
-  overruns = 0;
-  samplesRead = 0;
   sampleIdx = 0;
   fftBusy = false;
   runFinished = false;
@@ -184,22 +141,17 @@ void beginRun() {
   int16_t x, y, z;
   readAxes(x, y, z);                     // Reading the data registers clears stale flags (per the datasheet)
   read_register(REG_INT_SOURCE);
-  runStartUs = micros();
   write_register(REG_POWER_CTL, 0x08);   // measurement on
 }
 
 // Called by the sampling task when sampleBuf[] is full.
 void handOverBlock() {
-  if (fftBusy) {                         // FFT too slow: this block is lost
-    missedBlocks = missedBlocks + 1;
-    return;
-  }
-  uint32_t now = micros();
+  if (fftBusy) return;                   // FFT too slow: this block is lost
+
   for (uint16_t i = 0; i < FFT_SAMPLES; i++) {
     vReal[i] = sampleBuf[i] * SCALE_G_PER_LSB;
     vImag[i] = 0.0f;
   }
-  runEndUs = now;
   blocksHandedOver = blocksHandedOver + 1;
   fftBusy = true;
   xTaskNotifyGive(fftTaskHandle);
@@ -212,7 +164,6 @@ void samplingTask(void *pv) {
     while (blocksHandedOver < blocksTarget) {
       // An overrun means samples were lost -> the block being filled is not evenly spaced any more, start it again
       if (read_register(REG_INT_SOURCE) & 0x01) {
-        overruns = overruns + 1;
         sampleIdx = 0;
       }
 
@@ -222,7 +173,6 @@ void samplingTask(void *pv) {
       for (uint8_t i = 0; i < waiting; i++) {
         int16_t x, y, z;
         if (readAxes(x, y, z)) {
-          samplesRead++;
           sampleBuf[sampleIdx++] = (FFT_AXIS == 0) ? x : (FFT_AXIS == 1) ? y : z;
           if (sampleIdx >= FFT_SAMPLES) {
             handOverBlock();
@@ -242,72 +192,77 @@ void samplingTask(void *pv) {
 #if AUTO_RESTART
     vTaskDelay(pdMS_TO_TICKS(AUTO_RESTART_PAUSE_MS));
 #else
-    vTaskDelete(NULL);                   // Done. The ESP-NOW tasks keep running.
+    vTaskDelete(NULL);                   // Done.
 #endif
   }
 }
 
 // FFT
-void reportRun() {
+void reportPeaks() {
   const float binHz = SAMPLING_FREQ / FFT_SAMPLES;
   const uint32_t n = blocksDone;
+  const uint16_t half = FFT_SAMPLES / 2;
 
   // mean power -> amplitude in g (Hann window: amplitude = 4 * |X| / N, valid for a steady sine)
-  for (uint16_t k = 0; k < FFT_SAMPLES / 2; k++) {
+  for (uint16_t k = 0; k < half; k++) {
     accum[k] = sqrtf(accum[k] / n) * 4.0f / FFT_SAMPLES;
   }
 
-  // Strongest bin (skip DC), refined with a parabola through the 3 bins around it
-  uint16_t pk = 1;
-  for (uint16_t k = 2; k < FFT_SAMPLES / 2 - 1; k++) {
-    if (accum[k] > accum[pk]) pk = k;
+  // Strongest bin (skip DC), used for the relative threshold
+  float maxAmp = 0.0f;
+  for (uint16_t k = 1; k < half; k++) {
+    if (accum[k] > maxAmp) maxAmp = accum[k];
   }
-  float a = accum[pk - 1], b = accum[pk], c = accum[pk + 1];
-  float den = a - 2.0f * b + c;
-  float delta = (den != 0.0f) ? 0.5f * (a - c) / den : 0.0f;
-  float peakHz = (pk + delta) * binHz;
+  float threshold = PEAK_REL_MIN * maxAmp;
+  if (threshold < PEAK_MIN_G) threshold = PEAK_MIN_G;
 
-  float secs = (runEndUs - runStartUs) / 1e6f;
-  float measuredFs = (secs > 0.0f) ? samplesRead / secs : 0.0f;
+  // Find local maxima above the threshold and keep the MAX_PEAKS strongest, sorted strongest first
+  float peakHz[MAX_PEAKS];
+  float peakAmp[MAX_PEAKS];
+  uint8_t count = 0;
 
-  Serial.println("===== RUN COMPLETE =====");
-  Serial.printf("Blocks: %lu x %d samples = %.2f s of data\n",
-                (unsigned long)n, FFT_SAMPLES, n * FFT_SAMPLES / SAMPLING_FREQ);
-  Serial.printf("Missed blocks: %lu  Overruns: %lu  ESP-NOW queue drops: %lu\n",
-                (unsigned long)missedBlocks, (unsigned long)overruns, (unsigned long)rxDropped);
-  Serial.printf("Measured sample rate: %.2f Hz (nominal %.0f Hz)\n", measuredFs, SAMPLING_FREQ);
-  Serial.printf("Peak: %.2f Hz, ~%.4f g\n", peakHz, b);
-  Serial.printf("Free heap: %lu bytes (lowest so far: %lu)\n",
-                (unsigned long)ESP.getFreeHeap(), (unsigned long)ESP.getMinFreeHeap());
+  for (uint16_t k = 1; k < half - 1; k++) {
+    float a = accum[k - 1], b = accum[k], c = accum[k + 1];
+    if (!(b > a && b >= c && b >= threshold)) continue;   // not a peak
 
-#if PRINT_SPECTRUM
-  for (uint16_t k = 1; k < FFT_SAMPLES / 2; k++) {
-    Serial.printf("F,%.3f,%.5f\n", k * binHz, accum[k]);
+    // Refine the frequency with a parabola through the 3 bins around the peak
+    float den = a - 2.0f * b + c;
+    float delta = (den != 0.0f) ? 0.5f * (a - c) / den : 0.0f;
+    float hz = (k + delta) * binHz;
+
+    // Insert into the sorted list (drops the weakest one if the list is full)
+    uint8_t pos = (count < MAX_PEAKS) ? count : MAX_PEAKS - 1;
+    if (count == MAX_PEAKS && b <= peakAmp[pos]) continue;
+    if (count < MAX_PEAKS) count++;
+    while (pos > 0 && peakAmp[pos - 1] < b) {
+      peakAmp[pos] = peakAmp[pos - 1];
+      peakHz[pos]  = peakHz[pos - 1];
+      pos--;
+    }
+    peakAmp[pos] = b;
+    peakHz[pos]  = hz;
   }
-#endif
-  Serial.println("========================");
+
+  for (uint8_t i = 0; i < count; i++) {
+    Serial.printf("P,%.2f,%.5f\n", peakHz[i], peakAmp[i]);
+  }
 }
 
 void fftTask(void *pv) {
   for (;;) {
     ulTaskNotifyTake(pdTRUE, portMAX_DELAY);  // sleep until a block is ready
 
-    uint32_t t0 = micros();
     FFT.dcRemoval();                                        vTaskDelay(1);  // the short sleeps let lower-priority tasks and the idle task run
     FFT.windowing(FFTWindow::Hann, FFTDirection::Forward);  vTaskDelay(1);
     FFT.compute(FFTDirection::Forward);                     vTaskDelay(1);
     FFT.complexToMagnitude();
     for (uint16_t k = 0; k < FFT_SAMPLES / 2; k++) accum[k] += vReal[k] * vReal[k];
-    uint32_t dt = micros() - t0;
 
     fftBusy = false;                          // vReal[] is free again; the sampling task may hand over the next block
     blocksDone = blocksDone + 1;
 
-    Serial.printf("Block %lu/%lu done (FFT took %lu ms)\n",
-                  (unsigned long)blocksDone, (unsigned long)blocksTarget, (unsigned long)(dt / 1000));
-
     if (blocksDone >= blocksTarget) {
-      reportRun();
+      reportPeaks();
       runFinished = true;
     }
   }
@@ -332,15 +287,9 @@ void setup() {
   // Number of FFT blocks that make up RECORD_SECONDS (rounded to the nearest whole block)
   blocksTarget = (uint32_t)(RECORD_SECONDS * SAMPLING_FREQ / FFT_SAMPLES + 0.5f);
   if (blocksTarget < 1) blocksTarget = 1;
-  Serial.printf("RECORD_SECONDS=%d -> %lu blocks of %d samples = %.2f s\n",
-                RECORD_SECONDS, (unsigned long)blocksTarget, FFT_SAMPLES,
-                blocksTarget * FFT_SAMPLES / SAMPLING_FREQ);
 
-  Serial.printf("Free heap before starting tasks: %lu bytes\n", (unsigned long)ESP.getFreeHeap());
-
-  // Stack sizes are in bytes. Priorities: sampling 4 > packets 3 > fft 2
+  // Stack sizes are in bytes. Priorities: sampling 4 > fft 2
   xTaskCreate(fftTask,      "fft",      6144, NULL, 2, &fftTaskHandle);  // created first: the sampling task needs its handle
-  xTaskCreate(packetTask,   "packets",  4096, NULL, 3, NULL);
   xTaskCreate(samplingTask, "sampling", 3072, NULL, 4, NULL);
 }
 
