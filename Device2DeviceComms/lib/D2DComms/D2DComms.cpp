@@ -2,8 +2,9 @@
 #include <Arduino.h>
 #include "D2DComms.h"
 
+// honestly would probably have been better if i just used void* instead of uint8_t*
+
 static volatile bool sendDone = false, sendOk = false;
-static QueueHandle_t rxACKEDQueue;
 
 //////////////////////////////////////////////////////////////////////////// INITIALIZATION ////////////////////////////////////////////////////////////////////////////
 
@@ -21,6 +22,8 @@ bool DeviceToDeviceComms::begin() {
             delay(1000);
         }
     }
+
+    seq = esp_random(); // on reboot measurements being discarded is less likely
 
     pinMode(LED_PIN, OUTPUT);
 
@@ -100,14 +103,14 @@ bool DeviceToDeviceComms::recv_ack(const uint32_t seq, const uint8_t* orig_src, 
 bool DeviceToDeviceComms::send_to(const Measurement& p, const uint8_t* receiverMac) {
     MeasurementPacket packet;
     DeviceToDeviceComms::create_measurement_packet(p, 1, packet);
-    return send_to(packet, sizeof(Measurement), receiverMac);
+    return send_to(packet, get_length_measurement_packet(packet), receiverMac);
 }
 
 void DeviceToDeviceComms::send_to(std::initializer_list<Measurement> list, const uint8_t* mac) {
     for (size_t i = 0; i < list.size(); i++) {
         MeasurementPacket packet;
         DeviceToDeviceComms::create_measurement_packet(list.begin()[i], 1, packet);
-        send_to(packet, list.size()*sizeof(Measurement), mac);
+        send_to(packet, get_length_measurement_packet(packet), mac);
     }
     return;
 }
@@ -240,7 +243,7 @@ void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len) {
     std::lock_guard<std::mutex> lock(DeviceToDeviceComms::recv_lock); // should make it so that duplicates are always removed.
     if (DeviceToDeviceComms::recv_packet_array.contains((uint8_t*)&pack_info)) {send_ack_nonblocking(hdr->seq, hdr->original_src, info->src_addr); return;} // slight dedupplication, its a race condition whether this triggers if packets are sent in quick succession.
     
-    if (xQueueSend(rxACKEDQueue, &item, 0) == pdTRUE) { // should only fail if queue is full however we cant ACK a dropped packet
+    if (xQueueSend(DeviceToDeviceComms::rxACKEDQueue, &item, 0) == pdTRUE) { // should only fail if queue is full however we cant ACK a dropped packet
         DeviceToDeviceComms::recv_packet_array.write((uint8_t*)&pack_info); // we only save as received once it has been successfully added to queue
         send_ack_nonblocking(hdr->seq, hdr->original_src, info->src_addr); // ack automatically after received and successfully queued
     }
@@ -252,7 +255,7 @@ uint8_t DeviceToDeviceComms::get_amount_devices_connect() {
     return _devices_connected;
 }
 
-uint8_t DeviceToDeviceComms::messages_waiting() {
+size_t DeviceToDeviceComms::messages_waiting() {
     return uxQueueMessagesWaiting(rxACKEDQueue);
 }
 
@@ -261,16 +264,8 @@ bool DeviceToDeviceComms::has_message() {
 }
 
 void print_mac(const uint8_t *mac, bool line_end) {
-    for(int i = 0; i < 6; i++) {
-        Serial.print(mac[i], HEX); 
-        if(i != 5) {
-            Serial.print(":");
-        } else {
-            if (line_end) {
-                Serial.print("\n");
-            }
-        }
-    }
+    Serial.printf("%02X:%02X:%02X:%02X:%02X:%02X", mac[0],mac[1],mac[2],mac[3],mac[4],mac[5]);
+    if (line_end) {Serial.print('\n');}
 }
 
 void print_measurement(const Measurement &p) {

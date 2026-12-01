@@ -16,7 +16,14 @@ private:
     int8_t _self_index_on_wing;
     uint8_t _this_mac[6];
     void send_received_measurements_to_sending_queue();
+
+    /// @brief Send received Measurement packets to recv_buffer
+    /// @return returns whether any items were sent to recv_buffer
+    bool send_received_to_recv_buffer();
+    cyclic_array recv_buffer{MAX_MEASUREMENTS_PER_PACKET*2, sizeof(Measurement)};
 public:
+    static inline bool is_server; // technically better with getters/setters because this should not be overwritten by accident
+
     /// @brief The function to initialize DeviceToServerComms.
     /// @param wing_devices An `n` by 6 array containing all mac addresses on the wing in ascending prioritized order (`n` devices, including server and self), index 0 be the server (lowest priority), and index -1 must be the device farthest from the server (highest priority).
     /// @param devices_on_wing The amount of devices on wing (including server and self)
@@ -27,6 +34,12 @@ public:
 
     bool add_to_queue(MeasurementPacket& measurement);
     bool add_to_queue(Measurement& measurement);
+
+    ///@brief Function to send received messages to an output array. OVERWRITES EXISTING VALUES IN ARRAY.
+    ///@param output_array The array that should hold the received measurements
+    ///@param output_array_max_measurements The max amount of elements that can be sent to the output_array at a time
+    ///@return Returns amount of Measurements added to output_array
+    int recv(Measurement* output_array, int output_array_max_measurements);
 };
 
 //////////////////////////////////// EXTRA FUNCTIONS ////////////////////////////////////

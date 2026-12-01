@@ -14,7 +14,6 @@ uint8_t this_device_mac[6];
 
 // Must be in ascending order of priority and wings must be segregated so [a1, a2, a3, b1, b2, b3, c1, c2, c3] where a, b, c are wings and 1,2,3 are priorities. Must be DEVICES_PER_WING devices in each wing
 const uint8_t receivers[][6] = { // <------------------------------------------------------ should contain all mac addresses, even the ones we dont send to
-  {0x58, 0xE6, 0xC5, 0xF8, 0x92, 0x20}, // random nonexistent thing to pretend to be the server
   {0x58, 0xE6, 0xC5, 0xF8, 0x9D, 0x80},
   {0x58, 0xE6, 0xC5, 0xF7, 0x4D, 0x20},
   {0x58, 0xE6, 0xC5, 0xF8, 0x92, 0xC8}
@@ -44,12 +43,12 @@ void setup() {
   }
 
   delay(1000);
-  D2SComms = DeviceToServerComms();
   D2SComms.begin(receivers, NUM_RECEIVERS);
 }
 
-
-RxItem received_payload;
+#define RECEIVE_ARRAY_SIZE 10
+Measurement receive_array[RECEIVE_ARRAY_SIZE] = {0};
+int measurements_received;
 void loop() {
   Measurement p[3] = {
     {micros(), {5,3,6}, 20},
@@ -57,9 +56,17 @@ void loop() {
     {micros(), {3,4,6}, 18}
   };
   
-  for(size_t i = 0; i < sizeof(p)/sizeof(p[0]); i++) {
-    D2SComms.add_to_queue(p[i]);
+  
+  if (D2SComms.is_server) {
+    measurements_received = D2SComms.recv(receive_array, RECEIVE_ARRAY_SIZE);
+    for(int i = 0; i < measurements_received; i++) {
+      print_measurement(receive_array[i]);
+    }
+  } else {
+    for(size_t i = 0; i < sizeof(p)/sizeof(p[0]); i++) {
+      D2SComms.add_to_queue(p[i]);
+    }
+    D2SComms.sendall();
   }
-  D2SComms.sendall();
   delay(1000);
 }

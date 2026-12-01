@@ -163,6 +163,14 @@ public:
         }
         return false;
     }
+
+    size_t get_unread_count() {
+        std::shared_lock lk(m);
+        return _unread_count;
+    }
+    size_t get_element_count() {
+        return _element_count;
+    }
 };
 
 
@@ -174,9 +182,11 @@ class DeviceToDeviceComms
 private:
     static inline uint8_t _this_mac[6] = {0};
     static inline uint8_t _devices_connected = 0;
-    static inline uint32_t seq = esp_random(); // on reboot measurements being discarded is less likely
+    static inline uint32_t seq = 0;
     static inline std::mutex sending_lock;
 public:
+    static inline QueueHandle_t rxACKEDQueue = nullptr;
+
     static inline std::mutex recv_lock; // needs to be public so OnRecv can use it
     static inline cyclic_array ACK_array{ACKS_TO_SAVE_AT_ONE_TIME, sizeof(ACK_info)};
     static inline cyclic_array recv_packet_array{PACKETS_TO_SAVE_AT_ONE_TIME, sizeof(packet_info)};
@@ -240,7 +250,7 @@ public:
     static uint8_t get_amount_devices_connect();
 
     // Returns the amount of messages waiting in the queue.
-    static uint8_t messages_waiting();
+    static size_t messages_waiting();
 
     // Returns true if there are any messages waiting in the queue, false otherwise.
     static bool has_message();

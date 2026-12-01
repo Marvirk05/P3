@@ -1,6 +1,8 @@
 #include <Arduino.h>
 #include "D2SComms.h"
 
+// honestly would probably have been better if i just used void* instead of uint8_t*
+
 //////////////////////////////////////////////////////////////////////////// Variables ////////////////////////////////////////////////////////////////////////////
 
 static QueueHandle_t sending_queue;
@@ -30,6 +32,7 @@ void DeviceToServerComms::begin(const uint8_t (&wing_devices)[][6], uint8_t devi
         Serial.println("ERROR: Self was not included on wing!");
         while(1) {digitalWrite(LED_PIN, HIGH); delay(100); digitalWrite(LED_PIN, LOW); delay(100);}
     }
+    if (_self_index_on_wing == 0) {is_server = true;} else {is_server = false;}
 
     sending_queue = xQueueCreate(32, sizeof(MeasurementPacket)); // Might need a larger buffer
     if (sending_queue == NULL) { // if queue cant be created
@@ -40,6 +43,7 @@ void DeviceToServerComms::begin(const uint8_t (&wing_devices)[][6], uint8_t devi
 }
 
 void DeviceToServerComms::send_received_measurements_to_sending_queue() {
+    if (is_server) {Serial.println("Cannot send as server"); return;}
     int packets_waiting = _D2DComms.messages_waiting();
     RxItem it;
     for(int i = 0; i < packets_waiting; i++) {
@@ -52,6 +56,7 @@ void DeviceToServerComms::send_received_measurements_to_sending_queue() {
 
 
 bool DeviceToServerComms::send_messages_in_queue() { // <---------------- should i make it so that when this function is called it runs in a seperate task?
+    if (is_server) {Serial.println("Cannot send as server"); return;}
     if(_self_index_on_wing == 0) {
         Serial.println("ERROR: trying to pass on message, but you are server");
         delay(1000);
@@ -84,11 +89,13 @@ bool DeviceToServerComms::send_messages_in_queue() { // <---------------- should
 }
 
 bool DeviceToServerComms::add_to_queue(MeasurementPacket& measurement) { /// <--------------------------------------------------------------------- so that i remember i needed to check this
+    if (is_server) {Serial.println("Cannot send as server"); return;}
     if (!validate_measurement_packet(measurement, get_length_measurement_packet(measurement))) {return false;};
     return xQueueSend(sending_queue, &measurement, pdMS_TO_TICKS(TIMEOUT_RECV_MS)) == pdTRUE;
 }
 
 bool DeviceToServerComms::add_to_queue(Measurement& measurement) { /// <--------------------------------------------------------------------- so that i remember i needed to check this
+    if (is_server) {Serial.println("Cannot send as server"); return;}
     MeasurementPacket packet;
     _D2DComms.create_measurement_packet(measurement,1,packet);
     if (!validate_measurement_packet(packet, get_length_measurement_packet(packet))) {return false;};
@@ -98,8 +105,54 @@ bool DeviceToServerComms::add_to_queue(Measurement& measurement) { /// <--------
 /// @brief Sends received messages to queue and then sends all messages
 /// @return 
 bool DeviceToServerComms::sendall() {
+    if (is_server) {Serial.println("Cannot send as server"); return;}
     send_received_measurements_to_sending_queue();
     return send_messages_in_queue();
+}
+
+bool DeviceToServerComms::send_received_to_recv_buffer() {
+    if (!is_server) {Serial.println("You are not server, you should not receive"); return;}
+    size_t max_space_for_measurements = recv_buffer.get_element_count()-recv_buffer.get_unread_count();
+    size_t available_packet_count = _D2DComms.messages_waiting();
+    RxItem it;
+    uint8_t measurements_in_packet;
+    bool added_any_measurements_to_buffer = false;
+    while(max_space_for_measurements && available_packet_count) { // i dont like it but i dont know the amount of measurements in a packet i get from recv before i have removed it from queue.
+        if (xQueuePeek(_D2DComms.rxACKEDQueue, &it, pdMS_TO_TICKS(TIMEOUT_RECV_MS)) == pdTRUE) {
+            available_packet_count--;
+
+            // remember that each packet contains multiple measurements
+            MeasurementPacket* packet = ((MeasurementPacket*)it.data);
+            measurements_in_packet = packet->aux_info.measurement_count;
+            if (measurements_in_packet > MAX_MEASUREMENTS_PER_PACKET || measurements_in_packet < 1) {xQueueReceive(_D2DComms.rxACKEDQueue, &it, pdMS_TO_TICKS(TIMEOUT_RECV_MS)); Serial.println("Dropping bad packet"); continue;}
+
+            if (measurements_in_packet > max_space_for_measurements) {break;}
+            max_space_for_measurements -= measurements_in_packet;
+
+            for(uint8_t i = 0; i < measurements_in_packet; i++) {
+                recv_buffer.write((uint8_t*)&(packet->measurements[i]));
+                added_any_measurements_to_buffer = true;
+            }
+            if (xQueueReceive(_D2DComms.rxACKEDQueue, &it, pdMS_TO_TICKS(TIMEOUT_RECV_MS)) != pdTRUE) {Serial.println("Error occured when trying to remove elemenet from rxACKEDQueue."); break;} // will create duplicate if this fails
+        } else {
+            break; //if an error occurs probably better to just stop the loop here
+        }
+    }
+    return added_any_measurements_to_buffer;
+}
+
+int DeviceToServerComms::recv(Measurement* output_array, int output_array_max_measurements) {
+    if (!is_server) {Serial.println("You are not server, you should not receive (maybe you meant to use D2DComms recv?)"); return;}
+    if(output_array_max_measurements <= 0) {Serial.println("Given 0 or negative max length"); return 0;}
+    size_t index = 0;
+    size_t packets_sent_to_output = 0;
+    while (recv_buffer.get_unread_count() > 0 && packets_sent_to_output < output_array_max_measurements) {
+        recv_buffer.read_oldest_unread_element((uint8_t*)&output_array[index]);
+        packets_sent_to_output++;
+        index++;
+    }
+    
+    return packets_sent_to_output;
 }
 
 //////////////// Extra functions ////////////////
