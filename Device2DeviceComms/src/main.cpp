@@ -5,6 +5,8 @@
 #include "D2DComms.h"
 #include "D2SComms.h"
 
+/// example
+
 #define MAX_DEVICE_CONNECTIONS 16 // max amount of devices we allow a conncetion to, note that the max with encrypted devices is 7
 const uint8_t CHANNEL = 1;
 
