@@ -14,10 +14,6 @@
 #include <Wire.h>
 #include <arduinoFFT.h>
 
-// Define for FFT
-#define NoOfSamples 48000
-#define Sampling
-
 // Define for the ESP32 -> sensor
 #define SDA_PIN 19 // SDA Pin for I2C data
 #define SCL_PIN 20 // SCL Pin for Clock
