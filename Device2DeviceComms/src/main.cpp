@@ -67,6 +67,6 @@ void loop() {
       D2SComms.add_to_queue(p[i]);
     }
     D2SComms.sendall();
+    delay(1000);
   }
-  delay(1000);
 }

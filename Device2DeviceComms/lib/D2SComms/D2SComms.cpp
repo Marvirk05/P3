@@ -146,7 +146,8 @@ int DeviceToServerComms::recv(Measurement* output_array, int output_array_max_me
     if(output_array_max_measurements <= 0) {Serial.println("Given 0 or negative max length"); return 0;}
     size_t index = 0;
     size_t packets_sent_to_output = 0;
-    while (recv_buffer.get_unread_count() > 0 && packets_sent_to_output < output_array_max_measurements) {
+    while (packets_sent_to_output < output_array_max_measurements) {
+        if (recv_buffer.get_unread_count() == 0) {if (!send_received_to_recv_buffer()) {break;}} // no more packets to receive
         recv_buffer.read_oldest_unread_element((uint8_t*)&output_array[index]);
         packets_sent_to_output++;
         index++;
