@@ -49,24 +49,22 @@ void setup() {
 #define RECEIVE_ARRAY_SIZE 10
 Measurement receive_array[RECEIVE_ARRAY_SIZE] = {0};
 int measurements_received;
+Measurement p[3] = {};
 void loop() {
-  Measurement p[3] = {
-    {micros(), {5,3,6}, 20, D2SComms._device_nr},
-    {micros(), {5,4,6}, 19, D2SComms._device_nr},
-    {micros(), {3,4,6}, 18, D2SComms._device_nr}
-  };
-  
-  
   if (D2SComms.is_server) {
     measurements_received = D2SComms.recv(receive_array, RECEIVE_ARRAY_SIZE);
     for(int i = 0; i < measurements_received; i++) {
       print_measurement(receive_array[i]);
     }
   } else {
+    // create packets
+    create_measurement((float)esp_random(), (float)esp_random(), millis(), &p[0]);
+    create_measurement((float)esp_random(), (float)esp_random(), millis(), &p[1]);
+    create_measurement((float)esp_random(), (float)esp_random(), millis(), &p[2]);
     for(size_t i = 0; i < sizeof(p)/sizeof(p[0]); i++) {
-      D2SComms.add_to_queue(p[i]);
+      D2SComms.add_to_queue(p[i]); // add all packets to queue
     }
-    D2SComms.sendall();
+    D2SComms.sendall(); // send everything in queue
     delay(1000);
   }
 }

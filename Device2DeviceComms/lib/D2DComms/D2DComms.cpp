@@ -269,7 +269,7 @@ void print_mac(const uint8_t *mac, bool line_end) {
 }
 
 void print_measurement(const Measurement &p) {
-    Serial.printf("(time: %10lu, frequency: Hz, strength:  battery_percent: %2u, device_nr: %u)", p.time, p.frequency, p.strength, p.battery_percent, p.device_nr);
+    Serial.printf("(time: %10lu, frequency: %f Hz, strength: %f g,  battery_percent: %u, device_nr: %u)", p.time, p.frequency, p.strength, p.battery_percent, p.device_nr);
 }
 
 void print_packet(const MeasurementPacket &p) {
@@ -333,7 +333,7 @@ bool DeviceToDeviceComms::create_measurement_packet(const Measurement& measureme
     return true;
 }
 
-bool create_measurement(float frequency, float strength, uint32_t timestamp, void* output) {
+void create_measurement(const float frequency, const float strength, const uint32_t timestamp, void* output) {
     Measurement* output_ptr = (Measurement*)output;
     output_ptr->frequency = frequency;
     output_ptr->strength = strength;
