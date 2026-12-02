@@ -24,9 +24,9 @@
 #define FFT_AXIS              2       // 0 = X, 1 = Y, 2 = Z
 
 #define PRINT_SPECTRUM        1       // 1 = print every point of every block's spectrum on Serial as "F,block,freq_Hz,amplitude_g"
-// Serial output per block:  F,block,freq_Hz,amplitude_g   (spectrum, only if PRINT_SPECTRUM = 1)
-//                           P,block,freq_Hz,amplitude_g   (detected peaks, strongest first)
-//                           T,block,fft_us,total_us       (timing, see fftTask)
+// Serial output per block:  F,freq_Hz,amplitude_g   (spectrum, only if PRINT_SPECTRUM = 1)
+//                           P,freq_Hz,amplitude_g   (detected peaks, strongest first)
+//                           T,fft_us,total_us       (timing, see fftTask)
 
 // PEAK DETECTION
 #define MAX_PEAKS             10      // Size of the peak array used in loop(). measurePeaks() itself takes any size.
@@ -190,10 +190,10 @@ void samplingTask(void *pv) {
 
 // FFT
 // Prints every point of the current block's amplitude spectrum (DC bin skipped) as "F,block,freq_Hz,amplitude_g"
-void printSpectrum(uint32_t block) {
+void printSpectrum() {
   const float binHz = SAMPLING_FREQ / FFT_SAMPLES;
   for (uint16_t k = 1; k < FFT_SAMPLES / 2; k++) {
-    Serial.printf("F,%lu,%.3f,%.5f\n", (unsigned long)block, k * binHz, vReal[k]);
+    Serial.printf("F,%lu,%.3f,%.5f\n", k * binHz, vReal[k]);
   }
 }
 
@@ -234,17 +234,17 @@ void fftTask(void *pv) {
 
     const uint32_t block = blocksDone + 1;
 #if PRINT_SPECTRUM
-    printSpectrum(block);
+    printSpectrum();
 #endif
     for (uint8_t i = 0; i < nPeaks; i++) {
-      Serial.printf("P,%lu,%.2f,%.5f\n", (unsigned long)block, peaks[i].freq, peaks[i].amp);
+      Serial.printf("P,%lu,%.2f,%.5f\n", peaks[i].freq, peaks[i].amp);
     }
 
     // Timing: fft_us = calculation only, total_us = everything up to here (FFT + sleeps + peaks + printing).
-    // total_us must stay well below one block's recording time (FFT_SAMPLES / SAMPLING_FREQ = 2.56 s = 2,560,000 us),
+    // total_us must stay well below one block's recording time (FFT_SAMPLES / SAMPLING_FREQ = 2.56 s = 2,560,000 us) from original recordings,
     // otherwise the next block arrives while vReal[] is still busy and is dropped.
     const uint32_t totalUs = micros() - tStart;
-    Serial.printf("T,%lu,%lu,%lu\n", (unsigned long)block, (unsigned long)fftUs, (unsigned long)totalUs);
+    Serial.printf("T,%lu,%lu,%lu\n", (unsigned long)fftUs, (unsigned long)totalUs);
 
     fftBusy = false;                          // vReal[] is free again; the sampling task may hand over the next block
     blocksDone = block;
@@ -325,7 +325,7 @@ void setup() {
   blocksTarget = (uint32_t)(RECORD_SECONDS * SAMPLING_FREQ / FFT_SAMPLES + 0.5f);
   if (blocksTarget < 1) blocksTarget = 1;
 
-  // Stack sizes are in bytes. Priorities: sampling 4 > fft 2
+  // Stack sizes are in bytes. Priorities: sampling 4 > fft 2 (priority levels)
   xTaskCreate(fftTask,      "fft",      6144, NULL, 2, &fftTaskHandle);       // created first: the sampling task needs its handle
   xTaskCreate(samplingTask, "sampling", 3072, NULL, 4, &samplingTaskHandle);  // sleeps until measurePeaks() is called
 }
