@@ -1,56 +1,56 @@
-"""Reads FFT spectrum / timing lines from a serial port and saves them to a CSV file."""
+"""Reads FFT spectrum from a serial port and saves them to a CSV file."""
 
 import argparse
 import csv
 import sys
-
 import serial
 
-
 def parse_line(line):
-    """Return [type, value1, value2] for an 'F,...','T,...' or 'P,...' line, else None."""
+    """Returns (kind, value1, value2) for an 'F,...' or 'P,...' line"""
     parts = line.split(",")
-    if len(parts) != 4 or parts[0] not in ("F", "T", "P"):
+    if len(parts) != 4 or parts[0] not in ("F", "P"):
         return None
     try:
-        float(parts[2])  # Frequency unless it is a timing line
-        float(parts[3])  # Amplitude unless it is a timing line
+        float(parts[2])  # only checks that these are numbers,
+        float(parts[3])  # the original text is what gets saved
     except ValueError:
         return None
-    return parts
+    return parts[0], parts[2], parts[3]  # Kind, Frequency, Amplitude
 
 
-def save(ser, out_path):
+def save(ser, measurements):
     """Saves the data from the serial port to a CSV file."""
     rows = 0
 
-    with open(out_path, "w", newline="") as f:
+    with open(measurements, "w", newline="") as f:
         writer = csv.writer(f)
-        writer.writerow(["Type", "Value1", "Value2"])
+        writer.writerow(["Kind", "Frequency", "Amplitude"]) # Header row
 
         try:
             while True:
                 raw = ser.readline()
-                if not raw.endswith(b"\n"):
-                    continue  # timeout, or only half a line arrived
+                if not raw.endswith(b"\n"):  # Necessary to avoid lines that are only half read.
+                    continue
 
                 line = raw.decode("utf-8", errors="replace").strip()
-                parts = parse_line(line)
+                parsed = parse_line(line)
 
-                if parts is None:
+                if parsed is None:
                     f.flush()
                     print(f"board: {line}")
                     if line.startswith("Run finished"):
-                        break  # the board says it is done
+                        break  # The board says it is done
                     continue
 
-                writer.writerow(parts)
+                kind, frequency, amplitude = parsed
+                print(f"{kind}: {frequency}, {amplitude}")  # shows F, T or P depending on what arrived
+                writer.writerow([kind, frequency, amplitude])
                 rows += 1
 
-            print(f"\nDone. {rows} rows saved to {out_path}")
+            print(f"\n{rows} rows have been saved to {measurements}")
 
         except KeyboardInterrupt:
-            print(f"\nStopped. {rows} rows saved to {out_path}")
+            print(f"\n{rows} rows have been saved to {measurements}")
         finally:
             ser.close()
 
@@ -69,11 +69,6 @@ def main():
             f"Could not open {args.port}: {e}\n"
             "Check the port name and that the Serial Monitor is closed."
         )
-
-    try:
-        ser.set_buffer_size(rx_size=1 << 20)
-    except (AttributeError, serial.SerialException):
-        pass
 
     print(f"Logging {args.port} @ {args.baud} baud -> {args.out}")
     print("Press Ctrl+C to stop.\n")
