@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta
 import sqlalchemy as sql
 from sqlalchemy.exc import SQLAlchemyError
-from database_specification import BatteryPercentage, Blade, Error, Event, Measurement, Sensor, SineParameters, db
+from database_specification import BatteryPercentage, Blade, Error, Event, Measurement, Sensor, SineParameters, Peaks, db
 
 def commit():
     try:
@@ -63,6 +63,18 @@ def add_sine_parameters(sensor_id: int, amplitude: float, angular_frequency: flo
         angular_frequency=angular_frequency,
         phase=phase,
         k=k
+    )
+
+    db.session.add(sample)
+    commit()
+    return sample
+
+def add_peaks(sensor_id: int, frequency: float, amplitude: float, timestamp: datetime | None = None):
+    sample = Peaks(
+        timestamp = timestamp or datetime.now(),
+        sensor_id=sensor_id,
+        frequency=frequency,
+        amplitude=amplitude
     )
 
     db.session.add(sample)

@@ -55,6 +55,15 @@ class SineParameters(db.Model):
     # sample_rate = sql.Column(sql.Float)
     # sample_size = sql.Column(sql.Integer)
 
+class Peaks(db.Model):
+    __tablename__ = 'peaks'
+
+    id = sql.Column(sql.Integer, primary_key=True)
+    timestamp = sql.Column(sql.DateTime, default=datetime.now, nullable=False, index=True)
+    sensor_id = sql.Column(sql.Integer, sql.ForeignKey('sensors.id'), nullable=False, index=True)
+    frequency = sql.Column(sql.Float, nullable=False)
+    amplitude = sql.Column(sql.Float, nullable=False)
+
 class BatteryPercentage(db.Model):
     __tablename__ = 'battery'
 
