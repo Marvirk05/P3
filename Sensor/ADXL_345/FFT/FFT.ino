@@ -24,6 +24,9 @@
 #define FFT_AXIS              2       // 0 = X, 1 = Y, 2 = Z
 
 #define PRINT_SPECTRUM        1       // 1 = print every point of every block's spectrum on Serial as "F,block,freq_Hz,amplitude_g"
+// Serial output per block:  F,block,freq_Hz,amplitude_g   (spectrum, only if PRINT_SPECTRUM = 1)
+//                           P,block,freq_Hz,amplitude_g   (detected peaks, strongest first)
+//                           T,block,fft_us,total_us       (timing, see fftTask)
 
 // PEAK DETECTION
 #define MAX_PEAKS             10      // Size of the peak array used in loop(). measurePeaks() itself takes any size.
@@ -40,6 +43,9 @@ struct Peak {
   float freq;   // Hz
   float amp;    // g
 };
+
+// Defined further down, declared here because fftTask() uses it
+uint8_t findPeaks(const float *spec, Peak *out, uint8_t maxOut);
 
 // Define for the ESP32 -> sensor
 #define SDA_PIN 19 // SDA Pin for I2C data
@@ -192,21 +198,53 @@ void printSpectrum(uint32_t block) {
 }
 
 void fftTask(void *pv) {
+  Peak peaks[MAX_PEAKS];
+
   for (;;) {
     ulTaskNotifyTake(pdTRUE, portMAX_DELAY);  // sleep until a block is ready
 
-    FFT.dcRemoval();                                        vTaskDelay(1);  // the short sleeps let lower-priority tasks and the idle task run
-    FFT.windowing(FFTWindow::Hann, FFTDirection::Forward);  vTaskDelay(1);
-    FFT.compute(FFTDirection::Forward);                     vTaskDelay(1);
-    FFT.complexToMagnitude();
+    const uint32_t tStart = micros();         // from here until fftBusy = false, this block occupies vReal[]
+    uint32_t fftUs = 0;                       // pure FFT calculation time (the vTaskDelay(1) pauses are NOT counted)
+    uint32_t t;
 
+    // Every step is timed on its own. The short sleeps in between let lower-priority tasks and the idle task run.
+    t = micros();
+    FFT.dcRemoval();
+    fftUs += micros() - t;
+    vTaskDelay(1);
+
+    t = micros();
+    FFT.windowing(FFTWindow::Hann, FFTDirection::Forward);
+    fftUs += micros() - t;
+    vTaskDelay(1);
+
+    t = micros();
+    FFT.compute(FFTDirection::Forward);
+    fftUs += micros() - t;
+    vTaskDelay(1);
+
+    t = micros();
+    FFT.complexToMagnitude();
     // magnitude -> amplitude in g (Hann window: amplitude = 4 * |X| / N, valid for a steady sine)
     for (uint16_t k = 0; k < FFT_SAMPLES / 2; k++) vReal[k] *= 4.0f / FFT_SAMPLES;
+    fftUs += micros() - t;
+
+    // Peaks of THIS block (must happen before vReal[] is released)
+    const uint8_t nPeaks = findPeaks(vReal, peaks, MAX_PEAKS);
 
     const uint32_t block = blocksDone + 1;
 #if PRINT_SPECTRUM
     printSpectrum(block);
 #endif
+    for (uint8_t i = 0; i < nPeaks; i++) {
+      Serial.printf("P,%lu,%.2f,%.5f\n", (unsigned long)block, peaks[i].freq, peaks[i].amp);
+    }
+
+    // Timing: fft_us = calculation only, total_us = everything up to here (FFT + sleeps + peaks + printing).
+    // total_us must stay well below one block's recording time (FFT_SAMPLES / SAMPLING_FREQ = 2.56 s = 2,560,000 us),
+    // otherwise the next block arrives while vReal[] is still busy and is dropped.
+    const uint32_t totalUs = micros() - tStart;
+    Serial.printf("T,%lu,%lu,%lu\n", (unsigned long)block, (unsigned long)fftUs, (unsigned long)totalUs);
 
     fftBusy = false;                          // vReal[] is free again; the sampling task may hand over the next block
     blocksDone = block;
@@ -293,13 +331,13 @@ void setup() {
 }
 
 // Example of how to use measurePeaks()
+// The peaks of every block are already printed by fftTask ("P,block,freq_Hz,amplitude_g").
+// measurePeaks() still returns the peaks of the LAST block, in case the rest of your program needs them.
 void loop() {
   Peak peaks[MAX_PEAKS];
   uint8_t n = measurePeaks(peaks, MAX_PEAKS);
 
-  for (uint8_t i = 0; i < n; i++) {
-    Serial.printf("P,%.2f,%.5f\n", peaks[i].freq, peaks[i].amp);
-  }
+  Serial.printf("Run finished. Last block had %u peaks.\n", n);
 
 #if AUTO_RESTART
   delay(AUTO_RESTART_PAUSE_MS);
