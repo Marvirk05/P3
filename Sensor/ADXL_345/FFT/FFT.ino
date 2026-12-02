@@ -14,13 +14,13 @@
 #include <arduinoFFT.h>
 
 // SETTINGS
-#define RECORD_SECONDS        60      // How long one run lasts. Rounded to whole FFT blocks (one block = 2.56 s at the default settings). Every block prints 511 lines.
-#define AUTO_RESTART          0       // Only used by the example in loop(). 0 = measure once, then idle. 1 = measure again after a pause
+#define RECORD_SECONDS        3      // How long one run lasts. Rounded to whole FFT blocks
+#define AUTO_RESTART          1       // Only used by the example in loop(). 0 = measure once, then idle. 1 = measure again after a pause
 #define AUTO_RESTART_PAUSE_MS 5000
 
-#define FFT_SAMPLES           1024    // MUST be a power of 2. Resolution = SAMPLING_FREQ / FFT_SAMPLES (0.39 Hz at 400 Hz)
+#define FFT_SAMPLES           1024   // MUST be a power of 2. Resolution = SAMPLING_FREQ / FFT_SAMPLES (0.39 Hz at 400 Hz) 16384 
 #define ODR_CODE              0x0C    // ADXL345 BW_RATE value: 0x0D = 800 Hz, 0x0C = 400 Hz, 0x0B = 200 Hz, 0x0A = 100 Hz
-#define SAMPLING_FREQ         400.0f  // Must match ODR_CODE (checked below)
+#define SAMPLING_FREQ         400.0f  // Must match ODR_CODE
 #define FFT_AXIS              2       // 0 = X, 1 = Y, 2 = Z
 
 #define PRINT_SPECTRUM        1       // 1 = print every point of every block's spectrum on Serial as "F,block,freq_Hz,amplitude_g"
@@ -30,7 +30,7 @@
 
 // PEAK DETECTION
 #define MAX_PEAKS             10      // Size of the peak array used in loop(). measurePeaks() itself takes any size.
-#define PEAK_MIN_G            0.002f  // A peak must be at least this large (absolute, in g) ...
+#define PEAK_MIN_G            0.002f  // A peak must be at least this large (absolute, in g)
 #define PEAK_REL_MIN          0.10f   // ... and at least this fraction of the strongest peak (0.10 = 10 %)
 
 #define POLL_MS               10      // How often the FIFO is emptied. The FIFO holds 32 samples (80 ms at 400 Hz)
