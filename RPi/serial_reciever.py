@@ -22,11 +22,11 @@ def next_filename(prefix="adxl345", folder=OUTPUT_FOLDER):
 def parse_line(line):
     """Returns (kind, value1, value2) for an 'F,...' or 'P,...' line"""
     parts = line.split(",")
-    if len(parts) != 4 or parts[0] not in ("F", "P"):
+    if len(parts) != 3 or parts[0] not in ("F", "P"):
         return None
     try:
-        float(parts[2])  # only checks that these are numbers,
-        float(parts[3])  # the original text is what gets saved
+        float(parts[1])  # only checks that these are numbers,
+        float(parts[2])  # the original text is what gets saved
     except ValueError:
         return None
     return parts[0], parts[1], parts[2]  # Kind, Frequency, Amplitude
@@ -73,7 +73,7 @@ def main():
     OUTPUT_FOLDER.mkdir(parents=True, exist_ok=True)
 
     parser = argparse.ArgumentParser(description="Logs FFT spectrum lines and saves them to a CSV file.")
-    parser.add_argument("--port", default="COM5", help="serial port, e.g. COM3")
+    parser.add_argument("--port", default="COM7", help="serial port, e.g. COM3")
     parser.add_argument("--baud", type=int, default=921600, help="baud rate")
     parser.add_argument("--out", default=None, help="output CSV file")
     args = parser.parse_args()
