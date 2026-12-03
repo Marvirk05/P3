@@ -35,31 +35,44 @@ def parse_line(line):
 def save(ser, measurements):
     """Saves the data from the serial port to a CSV file."""
     rows = 0
+    buf = bytearray()
+    last_report = 0
+
+    ser.reset_input_buffer()          # drop stale bytes from before we connected
 
     with open(measurements, "w", newline="") as f:
         writer = csv.writer(f)
-        writer.writerow(["Kind", "Frequency", "Amplitude"]) # Header row
+        writer.writerow(["Kind", "Frequency", "Amplitude"])
 
         try:
-            while True:
-                raw = ser.readline()
-                if not raw.endswith(b"\n"):  # Necessary to avoid lines that are only half read.
+            done = False
+            while not done:
+                chunk = ser.read(ser.in_waiting or 1)   # blocks up to timeout, then returns b""
+                if not chunk:
                     continue
+                buf += chunk
 
-                line = raw.decode("utf-8", errors="replace").strip()
-                parsed = parse_line(line)
+                # Only handle complete lines; the incomplete tail stays in buf
+                while b"\n" in buf:
+                    raw, _, rest = buf.partition(b"\n")
+                    buf = bytearray(rest)
+                    line = raw.decode("utf-8", errors="replace").strip()
+                    parsed = parse_line(line)
 
-                if parsed is None:
-                    f.flush()
-                    print(f"board: {line}")
-                    if line.startswith("Run finished"):
-                        break  # The board says it is done
-                    continue
+                    if parsed is None:
+                        if line:
+                            print(f"board: {line}")
+                        if line.startswith("Run finished"):
+                            done = True
+                            break
+                        continue
 
-                kind, frequency, amplitude = parsed
-                print(f"{kind}: {frequency}, {amplitude}")  # shows F, T or P depending on what arrived
-                writer.writerow([kind, frequency, amplitude])
-                rows += 1
+                    writer.writerow(parsed)
+                    rows += 1
+
+                if rows - last_report >= 500:           # progress instead of printing every row
+                    print(f"{rows} rows...")
+                    last_report = rows
 
             print(f"\n{rows} rows have been saved to {measurements}")
 
@@ -73,7 +86,7 @@ def main():
     OUTPUT_FOLDER.mkdir(parents=True, exist_ok=True)
 
     parser = argparse.ArgumentParser(description="Logs FFT spectrum lines and saves them to a CSV file.")
-    parser.add_argument("--port", default="COM7", help="serial port, e.g. COM3")
+    parser.add_argument("--port", default="COM5", help="serial port, e.g. COM3")
     parser.add_argument("--baud", type=int, default=921600, help="baud rate")
     parser.add_argument("--out", default=None, help="output CSV file")
     args = parser.parse_args()
@@ -86,6 +99,8 @@ def main():
             f"Could not open {args.port}: {e}\n"
             "Check the port name and that the Serial Monitor is closed."
         )
+    if hasattr(ser, "set_buffer_size"):
+        ser.set_buffer_size(rx_size=1 << 20)
 
     print(f"Logging {args.port} @ {args.baud} baud -> {out}")
     print("Press Ctrl+C to stop.\n")
