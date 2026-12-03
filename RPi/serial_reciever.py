@@ -73,7 +73,7 @@ def main():
     OUTPUT_FOLDER.mkdir(parents=True, exist_ok=True)
 
     parser = argparse.ArgumentParser(description="Logs FFT spectrum lines and saves them to a CSV file.")
-    parser.add_argument("--port", default="COM10    ", help="serial port, e.g. COM3")
+    parser.add_argument("--port", default="COM5    ", help="serial port, e.g. COM3")
     parser.add_argument("--baud", type=int, default=921600, help="baud rate")
     parser.add_argument("--out", default=None, help="output CSV file")
     args = parser.parse_args()
