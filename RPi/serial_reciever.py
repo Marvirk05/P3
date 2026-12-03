@@ -29,7 +29,7 @@ def parse_line(line):
         float(parts[3])  # the original text is what gets saved
     except ValueError:
         return None
-    return parts[0], parts[2], parts[3]  # Kind, Frequency, Amplitude
+    return parts[0], parts[1], parts[2]  # Kind, Frequency, Amplitude
 
 
 def save(ser, measurements):
