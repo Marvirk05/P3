@@ -7,7 +7,7 @@ import serial
 
 from pathlib import Path
 
-OUTPUT_FOLDER = Path(__file__).resolve().parent.parent / "Sensor" / "Measurements" / "CSV"
+OUTPUT_FOLDER = Path(__file__).resolve().parent / "Measurements"
 
 def next_filename(prefix="adxl345", folder=OUTPUT_FOLDER):
     """Returns next unused filename e.g. adxl345_5.csv.
