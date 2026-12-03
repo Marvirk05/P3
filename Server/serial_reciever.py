@@ -5,6 +5,20 @@ import csv
 import sys
 import serial
 
+from pathlib import Path
+
+OUTPUT_FOLDER = Path(__file__).resolve().parent.parent / "Sensor" / "Measurements" / "CSV"
+
+def next_filename(prefix="adxl345", folder=OUTPUT_FOLDER):
+    """Returns next unused filename e.g. adxl345_5.csv.
+    """
+    numbers = []
+    for path in folder.glob(f'{prefix}_*.csv'):
+        number = path.stem[len(prefix) + 1:]
+        if number.isdigit():
+            numbers.append(int(number))
+    return folder / f'{prefix}_{max(numbers, default=0) + 1}.csv'
+
 def parse_line(line):
     """Returns (kind, value1, value2) for an 'F,...' or 'P,...' line"""
     parts = line.split(",")
@@ -56,11 +70,14 @@ def save(ser, measurements):
 
 
 def main():
+    OUTPUT_FOLDER.mkdir(parents=True, exist_ok=True)
+
     parser = argparse.ArgumentParser(description="Logs FFT spectrum lines and saves them to a CSV file.")
     parser.add_argument("--port", default="COM10    ", help="serial port, e.g. COM3")
     parser.add_argument("--baud", type=int, default=921600, help="baud rate")
-    parser.add_argument("--out", default="adxl345_recording.csv", help="output CSV file")
+    parser.add_argument("--out", default=None, help="output CSV file")
     args = parser.parse_args()
+    out = Path(args.out) if args.out else next_filename()
 
     try:
         ser = serial.serial_for_url(args.port, args.baud, timeout=1)
@@ -70,9 +87,9 @@ def main():
             "Check the port name and that the Serial Monitor is closed."
         )
 
-    print(f"Logging {args.port} @ {args.baud} baud -> {args.out}")
+    print(f"Logging {args.port} @ {args.baud} baud -> {out}")
     print("Press Ctrl+C to stop.\n")
-    save(ser, args.out)
+    save(ser, out)
 
 
 if __name__ == "__main__":
