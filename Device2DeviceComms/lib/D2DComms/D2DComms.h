@@ -221,8 +221,8 @@ public:
     /// @return true if the receiving end PHY acked, false if error occured and operation failed.
     static bool send_raw(const uint8_t* data, size_t len, const uint8_t* mac, uint32_t timeout = TIMEOUT_SEND_MS);
 
-    // convenience function allows inserting lists of payloads directly
-    static void send_to(std::initializer_list<Measurement> list, const uint8_t* mac);
+    // // convenience function allows inserting lists of payloads directly
+    // static void send_to(std::initializer_list<Measurement> list, const uint8_t* mac);
 
     /// @brief Necessary for passing packets along. Note that the packet wont be updated at all, not even seq.
     static bool send_to(const MeasurementPacket& packet, int packet_length, const uint8_t* mac);
@@ -233,7 +233,6 @@ public:
 
     static bool recv_ack(const uint32_t seq, const uint8_t* orig_src, const uint8_t* from_mac, const uint32_t timeout);
 
-    /// @brief 
     /// @param output_array A reference to the array which gets the payload
     /// @return true on successfull, false otherwise
     static bool recv(RxItem* output_item);
@@ -274,4 +273,5 @@ void print_measurement(const Measurement &p);
 bool validate_measurement_packet(const MeasurementPacket& packet, const int len);
 void send_ack_nonblocking(uint32_t acked_seq, const uint8_t* acked_original_src, const uint8_t* dst);
 int get_length_measurement_packet(const MeasurementPacket& p);
-void create_measurement(const float frequency, const float strength, const uint32_t timestamp, void* output);
+void create_measurement(const float frequency, const float strength, const uint32_t timestamp, const uint8_t battery_percent, void* output);
+void hex_dump(const void* data, const size_t len);

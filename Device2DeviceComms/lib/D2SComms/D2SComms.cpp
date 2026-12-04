@@ -27,9 +27,15 @@ void DeviceToServerComms::begin(const uint8_t (*full_device_mac_list)[6], uint8_
 
     WiFi.macAddress(_this_mac);
 
-    
-    _device_nr = mac_index_in_list(full_device_mac_list, full_device_mac_list_len, _this_mac);
-    _D2DComms.set_device_nr(_device_nr);
+    int device_nr_int = mac_index_in_list(full_device_mac_list, full_device_mac_list_len, _this_mac);
+    if (device_nr_int < 0) {
+        Serial.println("ERROR: Self was not included on device list");
+        while(1) {digitalWrite(LED_PIN, HIGH); delay(100); digitalWrite(LED_PIN, LOW); delay(100);}
+    }
+    else {
+        _device_nr = device_nr_int;
+        _D2DComms.set_device_nr(_device_nr);
+    }
 
     _self_index_on_wing = mac_index_in_list(wing_devices, devices_on_wing, _this_mac);
     if (_self_index_on_wing < 0) {

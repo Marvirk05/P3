@@ -9,10 +9,7 @@ static volatile bool sendDone = false, sendOk = false;
 //////////////////////////////////////////////////////////////////////////// INITIALIZATION ////////////////////////////////////////////////////////////////////////////
 
 bool DeviceToDeviceComms::begin() {
-    if (Serial) {
-        Serial.println("Serial detected setting timeout to 0ms");
-        Serial.setTxTimeoutMs(0);
-    }
+    Serial.setTxTimeoutMs(0); // necessary to not cause issues with sending/receiving stuff (im printing in callbacks)
 
     Serial.println("Only one DeviceToDeviceComms object should exist, if this message is repeated there are multiple");
     if (!WiFi.STA.started()) {
@@ -102,18 +99,18 @@ bool DeviceToDeviceComms::recv_ack(const uint32_t seq, const uint8_t* orig_src, 
 
 bool DeviceToDeviceComms::send_to(const Measurement& p, const uint8_t* receiverMac) {
     MeasurementPacket packet;
-    DeviceToDeviceComms::create_measurement_packet(p, 1, packet);
+    create_measurement_packet(p, 1, packet);
     return send_to(packet, get_length_measurement_packet(packet), receiverMac);
 }
 
-void DeviceToDeviceComms::send_to(std::initializer_list<Measurement> list, const uint8_t* mac) {
-    for (size_t i = 0; i < list.size(); i++) {
-        MeasurementPacket packet;
-        DeviceToDeviceComms::create_measurement_packet(list.begin()[i], 1, packet);
-        send_to(packet, get_length_measurement_packet(packet), mac);
-    }
-    return;
-}
+// void DeviceToDeviceComms::send_to(std::initializer_list<Measurement> list, const uint8_t* mac) {
+//     for (size_t i = 0; i < list.size(); i++) {
+//         MeasurementPacket packet;
+//         create_measurement_packet(list.begin()[i], 1, packet);
+//         send_to(packet, get_length_measurement_packet(packet), mac);
+//     }
+//     return;
+// }
 
 // // the main one that should be used <-------------------------------------------------------------------------------------------------------------------
 // bool DeviceToDeviceComms::send_to(const Measurement* payloads, const size_t count, const uint8_t* mac) {
@@ -165,7 +162,7 @@ bool DeviceToDeviceComms::send_to(const MeasurementPacket& packet, int packet_le
 
     // sending packet
     if (!send_raw((const uint8_t *)&packet, packet_length, mac)) {
-        return false; // stop at first failure and return false
+        return false; // stop if receiving device didnt radio ack (not same as software ack).
     }
     if (!recv_ack(packet.header.seq, packet.header.original_src, mac, TIMEOUT_RECV_ACK_MS)) {
         return false; // packet was not ACKed in time
@@ -174,7 +171,7 @@ bool DeviceToDeviceComms::send_to(const MeasurementPacket& packet, int packet_le
 }
 
 bool DeviceToDeviceComms::send_raw(const uint8_t* data, size_t len, const uint8_t* mac, uint32_t timeout) {
-    if (len > ESP_NOW_MAX_DATA_LEN) {Serial.printf("Trying too print too large packet: %u\n", len); return false;}
+    if (len > ESP_NOW_MAX_DATA_LEN) {Serial.printf("Trying to send too large packet: %u\n", len); return false;}
     std::lock_guard<std::mutex> lock(sending_lock);
     sendDone = false;
     sendOk = false;
@@ -191,8 +188,10 @@ bool DeviceToDeviceComms::send_raw(const uint8_t* data, size_t len, const uint8_
 
 //////////////////////////////////////////////////////////////////////////// CALLBACKS ////////////////////////////////////////////////////////////////////////////
 
-// lowkey unnecessary due to application level checks, just a cause of headaches, has race condition
+#define WIFI_HEADER_LEN 24
+// lowkey unnecessary due to application level checks, however fails faster if other device isnt available. does introduce a race condition HOWEVER, should never cause packet losses due to application level ACKs.
 void onSent(const wifi_tx_info_t *info, esp_now_send_status_t status) {
+    hex_dump((uint8_t*)info->data, 39+sizeof(MeasurementPacket));
     if (DeviceToDeviceComms::ack_sends_in_flight > 0) {   // this callback belongs to an ACK, not to send_raw()
         DeviceToDeviceComms::ack_sends_in_flight--;
         return;
@@ -333,12 +332,13 @@ bool DeviceToDeviceComms::create_measurement_packet(const Measurement& measureme
     return true;
 }
 
-void create_measurement(const float frequency, const float strength, const uint32_t timestamp, void* output) {
+void create_measurement(const float frequency, const float strength, const uint32_t timestamp, const uint8_t battery_percent, void* output) {
     Measurement* output_ptr = (Measurement*)output;
     output_ptr->frequency = frequency;
     output_ptr->strength = strength;
     output_ptr->time = timestamp;
     output_ptr->device_nr = DeviceToDeviceComms::get_device_nr();
+    output_ptr->battery_percent = battery_percent;
 }
 
 void DeviceToDeviceComms::set_device_nr(int new_value) {
@@ -347,4 +347,10 @@ void DeviceToDeviceComms::set_device_nr(int new_value) {
 
 int DeviceToDeviceComms::get_device_nr() {
     return device_nr;
+}
+
+void hex_dump(const uint8_t* data, const size_t len) {
+    for(size_t i = 0; i < len; i++) {
+        Serial.print(data[i], HEX);
+    }
 }

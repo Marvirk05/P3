@@ -60,9 +60,9 @@ void loop() {
     }
   } else {
     // create packets
-    create_measurement((float)esp_random(), (float)esp_random(), millis(), &p[0]);
-    create_measurement((float)esp_random(), (float)esp_random(), millis(), &p[1]);
-    create_measurement((float)esp_random(), (float)esp_random(), millis(), &p[2]);
+    create_measurement((float)esp_random(), (float)esp_random(), millis(), 100, &p[0]);
+    create_measurement((float)esp_random(), (float)esp_random(), millis(), 90, &p[1]);
+    create_measurement((float)esp_random(), (float)esp_random(), millis(), 80, &p[2]);
     for(size_t i = 0; i < sizeof(p)/sizeof(p[0]); i++) {
       D2SComms.add_to_queue(p[i]); // add all packets to queue
     }
