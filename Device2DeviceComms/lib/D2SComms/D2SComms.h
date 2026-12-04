@@ -32,6 +32,9 @@ public:
     void begin(const uint8_t (*full_device_mac_list)[6], uint8_t full_device_mac_list_len, const uint8_t (*wing_devices)[6], uint8_t devices_on_wing);
 
     bool send_messages_in_queue();
+
+    /// @brief use this one
+    /// @return returns whether succeeded
     bool sendall();
 
     bool add_to_queue(MeasurementPacket& measurement);

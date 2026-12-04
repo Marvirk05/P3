@@ -53,6 +53,7 @@ Measurement receive_array[RECEIVE_ARRAY_SIZE] = {0};
 int measurements_received;
 Measurement p[3] = {};
 void loop() {
+
   if (D2SComms.is_server) {
     measurements_received = D2SComms.recv(receive_array, RECEIVE_ARRAY_SIZE);
     for(int i = 0; i < measurements_received; i++) {

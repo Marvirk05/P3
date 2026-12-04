@@ -44,10 +44,12 @@ enum : uint8_t { MEASUREMENTS = 1, ACK = 2};
 typedef struct __attribute__((packed)) {
     uint32_t time; // either milis or micros depending on required resolution
     float frequency;
-    float strength;
+    float amplitude;
     uint8_t battery_percent;
     uint8_t device_nr;
 } Measurement;
+
+
 
 typedef struct __attribute__((packed)) {
     uint32_t seq;
@@ -273,5 +275,4 @@ void print_measurement(const Measurement &p);
 bool validate_measurement_packet(const MeasurementPacket& packet, const int len);
 void send_ack_nonblocking(uint32_t acked_seq, const uint8_t* acked_original_src, const uint8_t* dst);
 int get_length_measurement_packet(const MeasurementPacket& p);
-void create_measurement(const float frequency, const float strength, const uint32_t timestamp, const uint8_t battery_percent, void* output);
-void hex_dump(const void* data, const size_t len);
+void create_measurement(const float frequency, const float amplitude, const uint32_t timestamp, const uint8_t battery_percent, void* output);
