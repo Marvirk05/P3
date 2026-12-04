@@ -287,6 +287,7 @@ void print_packet(const MeasurementPacket &p) {
 
 bool validate_measurement_packet(const MeasurementPacket& packet, const int len) {
     if (len < PACKET_MIN_LEN) {Serial.printf("Packet too small. Has length: %u\n", len); return false;}
+    if (packet.aux_info.measurement_count < 1) {Serial.print("Measurement packet must have more than zero measurements\n"); return false;}
     if (packet.header.packet_type != MEASUREMENTS) {Serial.printf("Invalid packet_type: %u\n", packet.header.packet_type); return false;}
     if ((len-PACKET_MIN_LEN)%sizeof(Measurement) != 0) {Serial.printf("Invalid packet length: %u\n", len); return false;}
     if (packet.aux_info.measurement_count > MAX_MEASUREMENTS_PER_PACKET) {Serial.printf("More measurements than possible: %u\n", packet.aux_info.measurement_count); return false;}
