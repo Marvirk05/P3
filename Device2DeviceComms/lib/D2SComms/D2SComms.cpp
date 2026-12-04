@@ -7,7 +7,6 @@
 
 static QueueHandle_t sending_queue;
 
-
 //////////////////////////////////////////////////////////////////////////// Main class functions ////////////////////////////////////////////////////////////////////////////
 
 void DeviceToServerComms::begin(const uint8_t (*full_device_mac_list)[6], uint8_t full_device_mac_list_len, const uint8_t (*wing_devices)[6], uint8_t devices_on_wing) {
@@ -98,13 +97,13 @@ bool DeviceToServerComms::send_messages_in_queue() { // <---------------- should
     return true;
 }
 
-bool DeviceToServerComms::add_to_queue(MeasurementPacket& measurement) { /// <--------------------------------------------------------------------- so that i remember i needed to check this
+bool DeviceToServerComms::add_to_queue(MeasurementPacket& measurement) {
     if (is_server) {Serial.println("Cannot send as server"); return false;}
     if (!validate_measurement_packet(measurement, get_length_measurement_packet(measurement))) {return false;};
     return xQueueSend(sending_queue, &measurement, pdMS_TO_TICKS(TIMEOUT_RECV_MS)) == pdTRUE;
 }
 
-bool DeviceToServerComms::add_to_queue(Measurement& measurement) { /// <--------------------------------------------------------------------- so that i remember i needed to check this
+bool DeviceToServerComms::add_to_queue(Measurement& measurement) {
     if (is_server) {Serial.println("Cannot send as server"); return false;}
     MeasurementPacket packet;
     _D2DComms.create_measurement_packet(measurement,1,packet);
@@ -113,7 +112,7 @@ bool DeviceToServerComms::add_to_queue(Measurement& measurement) { /// <--------
 }
 
 /// @brief Sends received messages to queue and then sends all messages
-/// @return 
+/// @return whether all packets were send successfully
 bool DeviceToServerComms::sendall() {
     if (is_server) {Serial.println("Cannot send as server"); return false;}
     send_received_measurements_to_sending_queue();

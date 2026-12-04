@@ -31,6 +31,7 @@ public:
     /// @param devices_on_wing The amount of devices on wing (including server and self)
     void begin(const uint8_t (*full_device_mac_list)[6], uint8_t full_device_mac_list_len, const uint8_t (*wing_devices)[6], uint8_t devices_on_wing);
 
+    /// @return False if even one packet fails to send, true otherwise 
     bool send_messages_in_queue();
 
     /// @brief use this one

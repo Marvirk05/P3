@@ -113,7 +113,7 @@ bool DeviceToDeviceComms::send_to(const Measurement& p, const uint8_t* receiverM
 //     return;
 // }
 
-// // the main one that should be used <-------------------------------------------------------------------------------------------------------------------
+// // the main one that should be used (nah plans have changed)
 // bool DeviceToDeviceComms::send_to(const Measurement* payloads, const size_t count, const uint8_t* mac) {
 //     //////// Error detection ////////
 
@@ -174,7 +174,7 @@ bool DeviceToDeviceComms::send_to(const MeasurementPacket& packet, int packet_le
 bool DeviceToDeviceComms::send_raw(const uint8_t* data, size_t len, const uint8_t* mac, uint32_t timeout) {
     if (len > ESP_NOW_MAX_DATA_LEN) {Serial.printf("Trying to send too large packet: %u\n", len); return false;}
     std::lock_guard<std::mutex> lock(sending_lock);
-    pending_seq = ((const PacketHeader*)data)->seq; // attempt to remove race condition with ACK packets
+    pending_seq = ((const PacketHeader*)data)->seq; // attempt to remove race condition with ACK packets should never happen tho
     sendDone = false;
     sendOk = false;
     esp_err_t err = esp_now_send(mac, data, len);
@@ -218,7 +218,8 @@ void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len) {
     item.rssi = info->rx_ctrl->rssi;
     memcpy(&item.data, data, len);
     if (hdr->packet_type == MEASUREMENTS) {
-        if (!validate_measurement_packet( *((const MeasurementPacket*)data), len)) {Serial.println("Received packet couldnt be validated"); return;}
+        const MeasurementPacket* measurement_packet = (const MeasurementPacket*)data;
+        if (!validate_measurement_packet( *measurement_packet, len)) {Serial.println("Received packet couldnt be validated"); return;}
     } else if (hdr->packet_type == ACK) {
         if(len < sizeof(ACKPacket)) {Serial.println("Received invalid ACK packet."); return;} // ACK Packet is invalid
         // convert data to known struct
