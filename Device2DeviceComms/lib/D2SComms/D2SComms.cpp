@@ -73,7 +73,7 @@ bool DeviceToServerComms::send_messages_in_queue() { // <---------------- should
         return false;
     }
 
-    int path_index = _self_index_on_wing-1;
+    int path_index = _self_index_on_wing-1; // only set at start so all subsequent packets in the queue travel along a new path if one path fails. (until this function is executed again)
     bool succeded = false;
     MeasurementPacket packet;
 
@@ -155,15 +155,15 @@ int DeviceToServerComms::recv(Measurement* output_array, int output_array_max_me
     if (!is_server) {Serial.println("You are not server, you should not receive (maybe you meant to use D2DComms recv?)"); return 0;}
     if(output_array_max_measurements <= 0) {Serial.println("Given 0 or negative max length"); return 0;}
     size_t index = 0;
-    size_t packets_sent_to_output = 0;
-    while (packets_sent_to_output < output_array_max_measurements) {
+    size_t measurements_sent_to_output = 0;
+    while (measurements_sent_to_output < output_array_max_measurements) {
         if (recv_buffer.get_unread_count() == 0) {if (!send_received_to_recv_buffer()) {break;}} // no more packets to receive
-        recv_buffer.read_oldest_unread_element((uint8_t*)&output_array[index]);
-        packets_sent_to_output++;
+        if (!recv_buffer.read_oldest_unread_element((uint8_t*)&output_array[index])) {break;};
+        measurements_sent_to_output++;
         index++;
     }
     
-    return packets_sent_to_output;
+    return measurements_sent_to_output;
 }
 
 //////////////// Extra functions ////////////////

@@ -71,7 +71,7 @@ constexpr int PACKET_MIN_LEN = HEADER_BYTES + AUX_INFO_BYTES_MEASUREMENTS;
 typedef struct __attribute__((packed)) {
     PacketHeader header; // we shouldnt ever need more than a byte to describe this
     MeasurementAuxInfo aux_info;
-    Measurement measurements[MAX_MEASUREMENTS_PER_PACKET];
+    Measurement measurements[MAX_MEASUREMENTS_PER_PACKET]; // accepts max possible measurements, inefficient but safe
 } MeasurementPacket;
 
 typedef struct __attribute__((packed)) {
@@ -85,7 +85,7 @@ static constexpr size_t MEASUREMENT_PACKET_SIZE = sizeof(MeasurementPacket);
 struct RxItem { 
     uint8_t src_mac[6]; 
     int8_t rssi; 
-    uint8_t data[250]; // accepts max possible data
+    uint8_t data[250]; // accepts max possible data, inefficient but safe
 };
 
 
@@ -186,7 +186,7 @@ class DeviceToDeviceComms
 private:
     static inline uint8_t _this_mac[6] = {0};
     static inline uint8_t _devices_connected = 0;
-    static inline uint32_t seq = 0;
+    static inline std::atomic<uint32_t> seq = 0;
     static inline std::mutex sending_lock;
     static inline int device_nr = -1;
 public:

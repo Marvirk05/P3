@@ -4,7 +4,8 @@
 
 // honestly would probably have been better if i just used void* instead of uint8_t*
 
-static volatile bool sendDone = false, sendOk = false;
+static std::atomic<uint32_t> pending_seq;
+static std::atomic<bool>  sendDone = false, sendOk = false;
 
 //////////////////////////////////////////////////////////////////////////// INITIALIZATION ////////////////////////////////////////////////////////////////////////////
 
@@ -173,6 +174,7 @@ bool DeviceToDeviceComms::send_to(const MeasurementPacket& packet, int packet_le
 bool DeviceToDeviceComms::send_raw(const uint8_t* data, size_t len, const uint8_t* mac, uint32_t timeout) {
     if (len > ESP_NOW_MAX_DATA_LEN) {Serial.printf("Trying to send too large packet: %u\n", len); return false;}
     std::lock_guard<std::mutex> lock(sending_lock);
+    pending_seq = ((const PacketHeader*)data)->seq; // attempt to remove race condition with ACK packets
     sendDone = false;
     sendOk = false;
     esp_err_t err = esp_now_send(mac, data, len);
@@ -194,9 +196,13 @@ constexpr size_t ESPNOW_PAYLOAD_OFFSET = MAC_HEADER_LEN + ESPNOW_WRAPPER_LEN;
 // lowkey unnecessary due to application level checks, however fails faster if other device isnt available, so im keeping it.
 void onSent(const wifi_tx_info_t *info, esp_now_send_status_t status) {
     //hex_dump((uint8_t*)info->data, 39+sizeof(MeasurementPacket));
+    if (!info || !info->data) {Serial.println("ERROR: issues with 'wifi_tx_info_t* info', pointer is null"); return;}
+    if (info->data_len < ESPNOW_PAYLOAD_OFFSET + sizeof(PacketHeader)) {Serial.println("ERROR: issues with 'wifi_tx_info_t* info', data length does not match minimum size");}
     uint8_t* payload_ptr = &(info->data[ESPNOW_PAYLOAD_OFFSET]);
     PacketHeader* hdr = (PacketHeader *)payload_ptr;
     if (hdr->packet_type==ACK) {return;}
+    if (hdr->seq != pending_seq) return; // honestly dont think this changes anything but just in case
+
 
     sendOk = (status == ESP_NOW_SEND_SUCCESS);
     sendDone = true;
