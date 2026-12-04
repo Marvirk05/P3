@@ -276,3 +276,4 @@ bool validate_measurement_packet(const MeasurementPacket& packet, const int len)
 void send_ack_nonblocking(uint32_t acked_seq, const uint8_t* acked_original_src, const uint8_t* dst);
 int get_length_measurement_packet(const MeasurementPacket& p);
 void create_measurement(const float frequency, const float amplitude, const uint32_t timestamp, const uint8_t battery_percent, void* output);
+void hex_dump(const uint8_t* data, const size_t len);
