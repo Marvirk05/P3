@@ -351,6 +351,6 @@ int DeviceToDeviceComms::get_device_nr() {
 
 void hex_dump(const uint8_t* data, const size_t len) {
     for(size_t i = 0; i < len; i++) {
-        Serial.print(data[i], HEX);
+        Serial.printf("%02X", data[i]);
     }
 }
