@@ -198,7 +198,6 @@ public:
     
     // technically better if these were private but nah thats annoying
     static inline std::atomic<uint32_t> ack_seq = 0; // the type suppresses compiler warning about ++ and --
-    static inline std::atomic<int> ack_sends_in_flight = 0; // the type suppresses compiler warning about ++ and -- 
 
     static const uint8_t* get_this_mac();
 

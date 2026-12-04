@@ -188,14 +188,16 @@ bool DeviceToDeviceComms::send_raw(const uint8_t* data, size_t len, const uint8_
 
 //////////////////////////////////////////////////////////////////////////// CALLBACKS ////////////////////////////////////////////////////////////////////////////
 
-#define WIFI_HEADER_LEN 24
-// lowkey unnecessary due to application level checks, however fails faster if other device isnt available. does introduce a race condition HOWEVER, should never cause packet losses due to application level ACKs.
+constexpr size_t MAC_HEADER_LEN = 24;
+constexpr size_t ESPNOW_WRAPPER_LEN=  15;
+constexpr size_t ESPNOW_PAYLOAD_OFFSET = MAC_HEADER_LEN + ESPNOW_WRAPPER_LEN;
+// lowkey unnecessary due to application level checks, however fails faster if other device isnt available, so im keeping it.
 void onSent(const wifi_tx_info_t *info, esp_now_send_status_t status) {
-    hex_dump((uint8_t*)info->data, 39+sizeof(MeasurementPacket));
-    if (DeviceToDeviceComms::ack_sends_in_flight > 0) {   // this callback belongs to an ACK, not to send_raw()
-        DeviceToDeviceComms::ack_sends_in_flight--;
-        return;
-    }
+    //hex_dump((uint8_t*)info->data, 39+sizeof(MeasurementPacket));
+    uint8_t* payload_ptr = &(info->data[ESPNOW_PAYLOAD_OFFSET]);
+    PacketHeader* hdr = (PacketHeader *)payload_ptr;
+    if (hdr->packet_type==ACK) {return;}
+
     sendOk = (status == ESP_NOW_SEND_SUCCESS);
     sendDone = true;
 }
@@ -307,9 +309,8 @@ void send_ack_nonblocking(uint32_t acked_seq, const uint8_t* acked_original_src,
     ack.header.seq = DeviceToDeviceComms::ack_seq++;
     ack.seq = acked_seq;
 
-    DeviceToDeviceComms::ack_sends_in_flight++;
     if (esp_now_send(dst, (const uint8_t*)&ack, sizeof(ACKPacket)) != ESP_OK) {
-        DeviceToDeviceComms::ack_sends_in_flight--;   // never going to get an onSent for this one
+        Serial.println("ACK failed");
     }
 }
 
