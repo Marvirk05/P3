@@ -4,7 +4,6 @@
 
 #define MAX_DEVICES_PER_WING 5
 #define SEND_ATTEMPTS_BEFORE_GIVING_UP_PATH 3
-#define PATH_TRIES_BEFORE_GIVING_UP 2
 
 /// @brief Server must be able to handle duplicate packets. Can lose packets due to no cascading ACK. If device A sends to Device B and B crashes after sending an ACK to A, then the packet is lost.
 class DeviceToServerComms
@@ -15,12 +14,11 @@ private:
     uint8_t _devices_on_wing = 0;
     int8_t _self_index_on_wing;
     uint8_t _this_mac[6];
-    void send_received_measurements_to_sending_queue();
 
     /// @brief Send received Measurement packets to recv_buffer
     /// @return returns whether any items were sent to recv_buffer
     bool send_received_to_recv_buffer();
-    cyclic_array recv_buffer{MAX_MEASUREMENTS_PER_PACKET*2, sizeof(Measurement)};
+    cyclic_array recv_buffer{MAX_MEASUREMENTS_PER_PACKET*2, sizeof(ReceivedMeasurement)};
 public:
     static inline bool is_server; // technically better with getters/setters because this should not be overwritten by accident
     uint8_t _device_nr; // better with getter/setters but eh
@@ -38,6 +36,10 @@ public:
     /// @return returns whether succeeded
     bool sendall();
 
+    /// Save pending packets in RTC memory and stop accepting new ones until wake.
+    /// The sensor queue and RTC buffer have the same capacity.
+    bool prepare_for_sleep();
+
     bool add_to_queue(MeasurementPacket& measurement);
     bool add_to_queue(Measurement& measurement);
 
@@ -46,6 +48,7 @@ public:
     ///@param output_array_max_measurements The max amount of elements that can be sent to the output_array at a time
     ///@return Returns amount of Measurements added to output_array
     int recv(Measurement* output_array, int output_array_max_measurements);
+    bool recv(ReceivedMeasurement &output);
 };
 
 //////////////////////////////////// EXTRA FUNCTIONS ////////////////////////////////////
