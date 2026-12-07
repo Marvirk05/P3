@@ -20,10 +20,6 @@ void DeviceToServerComms::begin(const uint8_t (*full_device_mac_list)[6], uint8_
         _devices_on_wing = devices_on_wing;
     }
 
-    for(size_t i = 0; i < devices_on_wing; i++) {
-        DeviceToDeviceComms::register_device((uint8_t*)(wing_devices[i]), true);
-    }
-
     WiFi.macAddress(_this_mac);
 
     int device_nr_int = mac_index_in_list(full_device_mac_list, full_device_mac_list_len, _this_mac);
@@ -42,6 +38,16 @@ void DeviceToServerComms::begin(const uint8_t (*full_device_mac_list)[6], uint8_
         while(1) {digitalWrite(LED_PIN, HIGH); delay(100); digitalWrite(LED_PIN, LOW); delay(100);}
     }
     if (_self_index_on_wing == 0) {is_server = true;} else {is_server = false;}
+
+    if (is_server) {
+        for(size_t i = 0; i < full_device_mac_list_len; i++) {
+        DeviceToDeviceComms::register_device((uint8_t*)(full_device_mac_list[i]), true); // the server must be able to send and receive from all devices
+    }
+    } else {
+        for(size_t i = 0; i < devices_on_wing; i++) {
+        DeviceToDeviceComms::register_device((uint8_t*)(wing_devices[i]), true); // a non server node must only be able to communicate along the wing.
+    }
+    }
 
     sending_queue = xQueueCreate(32, sizeof(MeasurementPacket)); // Might need a larger buffer
     if (sending_queue == NULL) { // if queue cant be created

@@ -154,7 +154,7 @@ bool DeviceToDeviceComms::send_to(const MeasurementPacket& packet, int packet_le
     if(memcmp(mac, _this_mac,6) == 0 ) {Serial.println("Warning: Attempted to send message to self, cancelled operation."); return true;} // lets say nothing went wrong
     // checking if device is registered
     if (!is_registered(mac)) {
-        Serial.print("Mac has not been registered before: "); print_mac(mac);
+        Serial.print("Mac has not been registered before: "); print_mac(mac); return false;
         // Serial.println("Automatically registering mac and proceeding"); register_device(mac, true); // in hindsight automatic registering seems like a really bad idea
     }
 
@@ -197,7 +197,7 @@ constexpr size_t ESPNOW_PAYLOAD_OFFSET = MAC_HEADER_LEN + ESPNOW_WRAPPER_LEN;
 void onSent(const wifi_tx_info_t *info, esp_now_send_status_t status) {
     //hex_dump((uint8_t*)info->data, 39+sizeof(MeasurementPacket));
     if (!info || !info->data) {Serial.println("ERROR: issues with 'wifi_tx_info_t* info', pointer is null"); return;}
-    if (info->data_len < ESPNOW_PAYLOAD_OFFSET + sizeof(PacketHeader)) {Serial.println("ERROR: issues with 'wifi_tx_info_t* info', data length does not match minimum size");}
+    if (info->data_len < ESPNOW_PAYLOAD_OFFSET + sizeof(PacketHeader)) {Serial.println("ERROR: issues with 'wifi_tx_info_t* info', data length does not match minimum size"); return;}
     uint8_t* payload_ptr = &(info->data[ESPNOW_PAYLOAD_OFFSET]);
     PacketHeader* hdr = (PacketHeader *)payload_ptr;
     if (hdr->packet_type==ACK) {return;}
