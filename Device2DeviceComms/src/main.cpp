@@ -16,14 +16,12 @@ uint8_t this_device_mac[6];
 
 // Must be in ascending order of priority and wings must be segregated so [a1, a2, a3, b1, b2, b3, c1, c2, c3] where a, b, c are wings and 1,2,3 are priorities. Must be DEVICES_PER_WING devices in each wing
 const uint8_t receivers[][6] = { // <------------------------------------------------------ should contain all mac addresses, even the ones we dont send to
+  {0x58, 0xE6, 0xC5, 0xF7, 0x7B, 0xCC},
   {0x58, 0xE6, 0xC5, 0xF8, 0x9D, 0x80},
   {0x58, 0xE6, 0xC5, 0xF7, 0x4D, 0x20},
   {0x58, 0xE6, 0xC5, 0xF8, 0x92, 0xC8}
 };
 constexpr size_t NUM_RECEIVERS = sizeof(receivers) / sizeof(receivers[0]); // computes the amount of mac addresses defined at compilation time (if i understand it correctly)
-const int DEVICES_PER_WING = 2; // <----------- make sure this fits what is true in reality or the test, im assuming all wings have the same amount of sensors
-int THIS_DEVICE_WING_NR;
-const uint8_t (*this_wing_receivers)[6]; // must point to first receiver on same wing
 
 void setup() {
   Serial.begin(115200);
@@ -37,15 +35,8 @@ void setup() {
   WiFi.macAddress(this_device_mac);
   Serial.println("This devices mac: " + WiFi.macAddress());
 
-  for(int i = 0; i < NUM_RECEIVERS; i++) {
-    if (memcmp(receivers[i], this_device_mac, 6) == 0) { // <----------------------------------- find which wing this device is in
-      THIS_DEVICE_WING_NR = i / DEVICES_PER_WING; // never negative so should always round down. since automatically rounds towards 0
-      this_wing_receivers = &receivers[THIS_DEVICE_WING_NR*DEVICES_PER_WING];
-    }
-  }
-
   delay(1000);
-  D2SComms.begin(&receivers[0], NUM_RECEIVERS, &receivers[0], NUM_RECEIVERS);
+  D2SComms.begin(&receivers[0], NUM_RECEIVERS, &receivers[0], NUM_RECEIVERS); // when more wings are added this should be editted.
 }
 
 #define RECEIVE_ARRAY_SIZE 10
