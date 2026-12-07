@@ -29,10 +29,12 @@
 #endif
 
 // MAC address of the OTHER board
-// Daniels ESP32 NodeMCU: C8:85:41:C5:F0:AC  Martins ESP32-C6 -> 58:E6:C5:F7:4D:20
+// Daniels ESP32 NodeMCU: C8:85:41:C5:F0:AC  
+// Martins ESP32-C6 -> 58:E6:C5:F7:4D:20
 // Martin 2 58:E6:C5:F7:7B:CC
 // Lasse 58:E6:C5:F8:9D:80
 // Sidste esp 58:E6:C5:F8:9D:C8
+
 const MacAddress peer_mac({0x58, 0xE6, 0xC5, 0xF8, 0x92, 0xC8});
 
 ESP_NOW_Serial_Class NowSerial(peer_mac, ESPNOW_WIFI_CHANNEL, ESPNOW_WIFI_IF);
