@@ -155,11 +155,25 @@ def get_sine_parameters(sensor_id: int, start: datetime | None = None, end: date
         .where(SineParameters.sensor_id == sensor_id)
         .where(SineParameters.timestamp >= start)
         .where(SineParameters.timestamp < end)
-        .order_by(SineParameters.timestamp)
+        .order_by(SineParameters.timestamp.desc)
         .limit(limit)
     )
 
     return db.session.execute(query).all()
+
+def get_peaks(sensor_id: int, amount: int):
+    """Returns a given number of peaks (amount) from latest data, sorted from oldest to most recent
+    """
+    query = (
+        sql.select(Peaks.sensor_id, Peaks.frequency, Peaks.amplitude)
+        .where(Peaks.sensor_id == sensor_id)
+        .order_by(Peaks.id.desc)
+        .limit(amount)
+    )
+
+    result = db.session.execute(query).all()
+
+    return result[::-1]
 
 def get_latest_measurement(sensor_id: int): # Timestamp giver år, måned, dag, time, min, sek, ms (skal måske laves lidt pænere)
     query = (
