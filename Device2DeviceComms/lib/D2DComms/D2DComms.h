@@ -6,6 +6,7 @@ Library for allowing Device to Device communication in an ESP32 Setup, NOT GENER
 #include <Arduino.h>
 #include "ESP32_NOW_Serial.h"
 #include "MacAddress.h"
+#include "measurement.h"
 #include <WiFi.h>
 #include <initializer_list>
 #include <stdint.h>
@@ -40,16 +41,6 @@ const uint32_t TIMEOUT_RECV_ACK_MS = 50;
 
 /////// Packet and data structures///////
 enum : uint8_t { MEASUREMENTS = 1, ACK = 2};
-
-typedef struct __attribute__((packed)) {
-    uint32_t time; // either milis or micros depending on required resolution
-    float frequency;
-    float amplitude;
-    uint8_t battery_percent;
-    uint8_t device_nr;
-} Measurement;
-
-
 
 typedef struct __attribute__((packed)) {
     uint32_t seq;
@@ -192,6 +183,7 @@ private:
 public:
     static inline QueueHandle_t rxACKEDQueue = nullptr;
 
+    static inline bool accepting_measurements = true; // protected by recv_lock
     static inline std::mutex recv_lock; // needs to be public so OnRecv can use it
     static inline cyclic_array ACK_array{ACKS_TO_SAVE_AT_ONE_TIME, sizeof(ACK_info)};
     static inline cyclic_array recv_packet_array{PACKETS_TO_SAVE_AT_ONE_TIME, sizeof(packet_info)};
@@ -202,7 +194,7 @@ public:
     static const uint8_t* get_this_mac();
 
     // initialization function
-    static bool begin();
+    static bool begin(uint8_t queue_capacity = 32);
 
     /// @param p message of Measurement type
     /// @param receiverMac Mac address of the receiver given in an array of length 6 with `uint8_t` type bytes

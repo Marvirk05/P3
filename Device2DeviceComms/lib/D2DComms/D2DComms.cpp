@@ -9,7 +9,7 @@ static std::atomic<bool>  sendDone = false, sendOk = false;
 
 //////////////////////////////////////////////////////////////////////////// INITIALIZATION ////////////////////////////////////////////////////////////////////////////
 
-bool DeviceToDeviceComms::begin() {
+bool DeviceToDeviceComms::begin(uint8_t queue_capacity) {
     Serial.setTxTimeoutMs(0); // necessary to not cause issues with sending/receiving stuff (im printing in callbacks)
 
     Serial.println("Only one DeviceToDeviceComms object should exist, if this message is repeated there are multiple");
@@ -27,7 +27,7 @@ bool DeviceToDeviceComms::begin() {
 
     WiFi.macAddress(_this_mac);
 
-    rxACKEDQueue = xQueueCreate(32, sizeof(RxItem)); // enough to hold 32 measurement packets
+    rxACKEDQueue = xQueueCreate(queue_capacity, sizeof(RxItem));
     if (rxACKEDQueue == NULL) { // if queue cant be created
         Serial.println("ERROR: could not create rxACKEDQueue (out of heap)");
         while (1) { digitalWrite(LED_PIN, HIGH); delay(100); digitalWrite(LED_PIN, LOW); delay(100); }
@@ -249,6 +249,7 @@ void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len) {
     pack_info.seq = hdr->seq;
 
     std::lock_guard<std::mutex> lock(DeviceToDeviceComms::recv_lock); // should make it so that duplicates are always removed.
+    if (!DeviceToDeviceComms::accepting_measurements) return;
     if (DeviceToDeviceComms::recv_packet_array.contains((uint8_t*)&pack_info)) {send_ack_nonblocking(hdr->seq, hdr->original_src, info->src_addr); return;} // slight dedupplication, its a race condition whether this triggers if packets are sent in quick succession.
     
     if (xQueueSend(DeviceToDeviceComms::rxACKEDQueue, &item, 0) == pdTRUE) { // should only fail if queue is full however we cant ACK a dropped packet
