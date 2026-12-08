@@ -1,7 +1,7 @@
 import serial
 
 ser = serial.Serial(
-    port='/dev/ttyUSB0', # COMX på windows
+    port='/dev/ttyUSB0', # COMX på Windows
     baudrate=115200,
     timeout=1
 )
