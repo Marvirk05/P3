@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta
 import sqlalchemy as sql
 from sqlalchemy.exc import SQLAlchemyError
-from database_specification import BatteryPercentage, Blade, Error, Event, Measurement, Sensor, SineParameter, Peak, db
+from database_specification import BatteryPercentage, Blade, Error, Event, Measurement, Device, SineParameter, Peak, db
 
 def commit():
     try:
@@ -20,7 +20,7 @@ def add_blade():
 def add_sensor(blade_id: int, esp_id: int):
     if db.session.get(Blade, blade_id) is None:
         raise ValueError(f'Blade {blade_id} does not exist!')
-    sensor = Sensor(
+    sensor = Device(
         blade_id=blade_id, 
         esp_id=esp_id
     )
@@ -30,7 +30,7 @@ def add_sensor(blade_id: int, esp_id: int):
     return sensor
 
 def get_sensor_by_esp_id(esp_id: int):
-    return db.session.execute(db.select(Sensor).filter_by(esp_id = esp_id)).scalar_one_or_none()
+    return db.session.execute(db.select(Device).filter_by(esp_id = esp_id)).scalar_one_or_none()
 
 def add_measurement(sensor_id: int, accel_x: float, accel_y: float, accel_z: float, timestamp: datetime | None = None):
     measurement = Measurement(

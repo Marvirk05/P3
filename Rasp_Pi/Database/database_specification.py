@@ -22,22 +22,21 @@ class Blade(db.Model):
     __tablename__ = 'blades'
 
     id = sql.Column(sql.Integer, primary_key=True)
-    sensors = db.relationship('Sensor', back_populates='blade')
+    devices = db.relationship('Device', back_populates='blade')
 
-class Sensor(db.Model):
-    __tablename__ = 'sensors'
+class Device(db.Model):
+    __tablename__ = 'devices'
 
-    id = sql.Column(sql.Integer, primary_key=True)
+    esp_id = sql.Column(sql.Integer, primary_key=True, nullable=False)
     blade_id = sql.Column(sql.Integer, sql.ForeignKey('blades.id'), nullable=False)
-    esp_id = sql.Column(sql.Integer, nullable=False)
-    blade = db.relationship('Blade', back_populates='sensors')
+    blade = db.relationship('Blade', back_populates='devices')
 
 class Measurement(db.Model):
     __tablename__ = 'measurements'
 
     id = sql.Column(sql.Integer, primary_key=True)
     timestamp = sql.Column(sql.DateTime, default=datetime.now, nullable=False, index=True)
-    sensor_id = sql.Column(sql.Integer, sql.ForeignKey('sensors.id'), nullable=False, index=True)
+    esp_id = sql.Column(sql.Integer, sql.ForeignKey('devices.esp_id'), nullable=False, index=True)
     accel_x = sql.Column(sql.Float)
     accel_y = sql.Column(sql.Float)
     accel_z = sql.Column(sql.Float)
@@ -47,7 +46,7 @@ class SineParameter(db.Model):
 
     id = sql.Column(sql.Integer, primary_key=True)
     timestamp = sql.Column(sql.DateTime, default=datetime.now, nullable=False, index=True)
-    sensor_id = sql.Column(sql.Integer, sql.ForeignKey('sensors.id'), nullable=False, index=True)
+    esp_id = sql.Column(sql.Integer, sql.ForeignKey('devices.esp_id'), nullable=False, index=True)
     amplitude = sql.Column(sql.Float, nullable=False)
     angular_frequency = sql.Column(sql.Float, nullable=False)
     phase = sql.Column(sql.Float, nullable=False, default=0.0)
@@ -60,7 +59,7 @@ class Peak(db.Model):
 
     id = sql.Column(sql.Integer, primary_key=True)
     timestamp = sql.Column(sql.DateTime, default=datetime.now, nullable=False, index=True)
-    sensor_id = sql.Column(sql.Integer, sql.ForeignKey('sensors.id'), nullable=False, index=True)
+    esp_id = sql.Column(sql.Integer, sql.ForeignKey('devices.esp_id'), nullable=False, index=True)
     frequency = sql.Column(sql.Float, nullable=False)
     amplitude = sql.Column(sql.Float, nullable=False)
     source_mac = sql.Column(sql.Text, nullable=False)
@@ -71,7 +70,7 @@ class BatteryPercentage(db.Model):
 
     id = sql.Column(sql.Integer, primary_key=True)
     timestamp = sql.Column(sql.DateTime, default=datetime.now, nullable=False)
-    sensor_id = sql.Column(sql.Integer, sql.ForeignKey('sensors.id'), nullable=False, index=True)
+    esp_id = sql.Column(sql.Integer, sql.ForeignKey('devices.esp_id'), nullable=False, index=True)
     battery = sql.Column(sql.Float)
     # voltage = sql.Column(sql.Float)
 
@@ -80,7 +79,7 @@ class Error(db.Model):
 
     id = sql.Column(sql.Integer, primary_key=True)
     timestamp = sql.Column(sql.DateTime, default=datetime.now, nullable=False)
-    sensor_id = sql.Column(sql.Integer, sql.ForeignKey('sensors.id'))
+    esp_id = sql.Column(sql.Integer, sql.ForeignKey('devices.esp_id'))
     error = sql.Column(sql.Text, nullable=False)
     error_description = sql.Column(sql.Text)
 
