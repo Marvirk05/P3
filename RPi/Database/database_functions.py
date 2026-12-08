@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta
 import sqlalchemy as sql
 from sqlalchemy.exc import SQLAlchemyError
-from database_specification import BatteryPercentage, Blade, Error, Event, Measurement, Sensor, SineParameters, Peaks, db
+from database_specification import BatteryPercentage, Blade, Error, Event, Measurement, Sensor, SineParameter, Peak, db
 
 def commit():
     try:
@@ -56,7 +56,7 @@ def add_multiple_measurements(sensor_id: int, measurements: list[dict]):
     return
 
 def add_sine_parameters(sensor_id: int, amplitude: float, angular_frequency: float, phase: float, k: float, timestamp: datetime | None = None):
-    sample = SineParameters(
+    sample = SineParameter(
         timestamp=timestamp or datetime.now(),
         sensor_id=sensor_id,
         amplitude=amplitude,
@@ -69,8 +69,8 @@ def add_sine_parameters(sensor_id: int, amplitude: float, angular_frequency: flo
     commit()
     return sample
 
-def add_peaks(sensor_id: int, frequency: float, amplitude: float, timestamp: datetime | None = None):
-    sample = Peaks(
+def add_peak(sensor_id: int, frequency: float, amplitude: float, timestamp: datetime | None = None):
+    sample = Peak(
         timestamp = timestamp or datetime.now(),
         sensor_id=sensor_id,
         frequency=frequency,
@@ -151,11 +151,11 @@ def get_sine_parameters(sensor_id: int, start: datetime | None = None, end: date
         start = end - timedelta(hours=1)
 
     query = (
-        sql.select(SineParameters.timestamp, SineParameters.amplitude, SineParameters.angular_frequency, SineParameters.phase, SineParameters.k)
-        .where(SineParameters.sensor_id == sensor_id)
-        .where(SineParameters.timestamp >= start)
-        .where(SineParameters.timestamp < end)
-        .order_by(SineParameters.timestamp.desc)
+        sql.select(SineParameter.timestamp, SineParameter.amplitude, SineParameter.angular_frequency, SineParameter.phase, SineParameter.k)
+        .where(SineParameter.sensor_id == sensor_id)
+        .where(SineParameter.timestamp >= start)
+        .where(SineParameter.timestamp < end)
+        .order_by(SineParameter.timestamp.desc)
         .limit(limit)
     )
 
@@ -165,9 +165,9 @@ def get_peaks(sensor_id: int, amount: int):
     """Returns a given number of peaks (amount) from latest data, sorted from oldest to most recent
     """
     query = (
-        sql.select(Peaks.sensor_id, Peaks.frequency, Peaks.amplitude)
-        .where(Peaks.sensor_id == sensor_id)
-        .order_by(Peaks.id.desc)
+        sql.select(Peak.sensor_id, Peak.frequency, Peak.amplitude)
+        .where(Peak.sensor_id == sensor_id)
+        .order_by(Peak.id.desc)
         .limit(amount)
     )
 

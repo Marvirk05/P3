@@ -42,7 +42,7 @@ class Measurement(db.Model):
     accel_y = sql.Column(sql.Float)
     accel_z = sql.Column(sql.Float)
 
-class SineParameters(db.Model):
+class SineParameter(db.Model):
     __tablename__ = 'sine_parameters'
 
     id = sql.Column(sql.Integer, primary_key=True)
@@ -55,7 +55,7 @@ class SineParameters(db.Model):
     # sample_rate = sql.Column(sql.Float)
     # sample_size = sql.Column(sql.Integer)
 
-class Peaks(db.Model):
+class Peak(db.Model):
     __tablename__ = 'peaks'
 
     id = sql.Column(sql.Integer, primary_key=True)
@@ -63,6 +63,8 @@ class Peaks(db.Model):
     sensor_id = sql.Column(sql.Integer, sql.ForeignKey('sensors.id'), nullable=False, index=True)
     frequency = sql.Column(sql.Float, nullable=False)
     amplitude = sql.Column(sql.Float, nullable=False)
+    source_mac = sql.Column(sql.Text, nullable=False)
+    sensor_ms = sql.Column(sql.Integer, nullable=False)
 
 class BatteryPercentage(db.Model):
     __tablename__ = 'battery'
@@ -70,7 +72,7 @@ class BatteryPercentage(db.Model):
     id = sql.Column(sql.Integer, primary_key=True)
     timestamp = sql.Column(sql.DateTime, default=datetime.now, nullable=False)
     sensor_id = sql.Column(sql.Integer, sql.ForeignKey('sensors.id'), nullable=False, index=True)
-    battery = sql.Column(sql.Float, nullable=False)
+    battery = sql.Column(sql.Float)
     # voltage = sql.Column(sql.Float)
 
 class Error(db.Model):
