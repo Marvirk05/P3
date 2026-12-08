@@ -14,11 +14,14 @@ def parse_gateway_line(line):
     fields = line.strip().split(',') #removes whitespaces and splits by comma
     if len(fields) == 9:
         if fields[0] == "M": #each measurement should start with "M"
-            return {
-                "esp_id": int(fields[1]),
-                "frequency": float(fields[3]),
-                "amplitude": float(fields[4])
-            }
+            try:
+                return {
+                    "esp_id": int(fields[1]),
+                    "frequency": float(fields[3]),
+                    "amplitude": float(fields[4])
+                }
+            except ValueError:
+                return None
     return None
 
 
@@ -53,6 +56,9 @@ def main():
                 continue
             saved_peaks = add_peaks(sensor.id, reading["frequency"], reading["amplitude"])
             print(saved_peaks.id)
+            latest_readings = get_peaks(sensor.id, amount=1)
+            print(latest_readings)
+
 
 
 
