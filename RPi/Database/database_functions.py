@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta
 import sqlalchemy as sql
 from sqlalchemy.exc import SQLAlchemyError
-from database_specification import BatteryPercentage, Blade, Error, Event, Measurement, Sensor, SineParameters, Peaks, db
+from .database_specification import BatteryPercentage, Blade, Error, Event, Measurement, Sensor, SineParameters, Peaks, db
 
 def commit():
     try:
@@ -167,7 +167,7 @@ def get_peaks(sensor_id: int, amount: int):
     query = (
         sql.select(Peaks.sensor_id, Peaks.frequency, Peaks.amplitude)
         .where(Peaks.sensor_id == sensor_id)
-        .order_by(Peaks.id.desc)
+        .order_by(Peaks.id.desc())
         .limit(amount)
     )
 
