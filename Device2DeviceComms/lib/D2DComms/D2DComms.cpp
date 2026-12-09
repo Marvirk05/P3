@@ -330,7 +330,7 @@ int get_length_measurement_packet(const MeasurementPacket& p) {
 
 bool DeviceToDeviceComms::create_measurement_packet(const Measurement& measurement, size_t measurement_count, MeasurementPacket& output_buffer) { // <------------------ needs checked
     if(measurement_count > MAX_MEASUREMENTS_PER_PACKET) {Serial.println("ERROR: Trying to add more measurements to a measurement packet than physically possible"); return false;}
-    if(measurement_count == 0) {Serial.println("ERROR: Why? Just why are you trying to make a 0 length packet?"); return false;}
+    if(measurement_count == 0) {Serial.println("ERROR: Trying to make a 0 length packet"); return false;}
 
     output_buffer.header.packet_type = MEASUREMENTS;
     output_buffer.header.send_towards_server = true;
