@@ -10,15 +10,16 @@
     SDO -> GND (address 0x53)
 */
 
+#include <Arduino.h>
 #include <Wire.h>
 #include <arduinoFFT.h>
 
 // SETTINGS
-#define RECORD_SECONDS        3      // How long one run lasts. Rounded to whole FFT blocks
-#define AUTO_RESTART          1       // Only used by the example in loop(). 0 = measure once, then idle. 1 = measure again after a pause
+#define RECORD_SECONDS        21      // How long one run lasts. Rounded to whole FFT blocks
+#define AUTO_RESTART          0       // Only used by the example in loop(). 0 = measure once, then idle. 1 = measure again after a pause
 #define AUTO_RESTART_PAUSE_MS 5000
 
-#define FFT_SAMPLES           1024   // MUST be a power of 2. Resolution = SAMPLING_FREQ / FFT_SAMPLES (0.39 Hz at 400 Hz) 16384 
+#define FFT_SAMPLES           8192   // MUST be a power of 2. Resolution = SAMPLING_FREQ / FFT_SAMPLES (0.39 Hz at 400 Hz) 16384
 #define ODR_CODE              0x0C    // ADXL345 BW_RATE value: 0x0D = 800 Hz, 0x0C = 400 Hz, 0x0B = 200 Hz, 0x0A = 100 Hz
 #define SAMPLING_FREQ         400.0f  // Must match ODR_CODE
 #define FFT_AXIS              2       // 0 = X, 1 = Y, 2 = Z
@@ -29,7 +30,7 @@
 //                           T,fft_us,total_us       (timing, see fftTask)
 
 // PEAK DETECTION
-#define MAX_PEAKS             10      // Size of the peak array used in loop(). measurePeaks() itself takes any size.
+#define MAX_PEAKS             1      // Size of the peak array used in loop(). measurePeaks() itself takes any size.
 #define PEAK_MIN_G            0.002f  // A peak must be at least this large (absolute, in g)
 #define PEAK_REL_MIN          0.10f   // ... and at least this fraction of the strongest peak (0.10 = 10 %)
 
@@ -193,10 +194,9 @@ void samplingTask(void *pv) {
 void printSpectrum() {
   const float binHz = SAMPLING_FREQ / FFT_SAMPLES;
   for (uint16_t k = 1; k < FFT_SAMPLES / 2; k++) {
-    Serial.printf("F,%lu,%.3f,%.5f\n", k * binHz, vReal[k]);
+    Serial.printf("F,%.4f,%.5f\n", k * binHz, vReal[k]);
   }
 }
-
 void fftTask(void *pv) {
   Peak peaks[MAX_PEAKS];
 
@@ -236,15 +236,15 @@ void fftTask(void *pv) {
 #if PRINT_SPECTRUM
     printSpectrum();
 #endif
-    for (uint8_t i = 0; i < nPeaks; i++) {
-      Serial.printf("P,%lu,%.2f,%.5f\n", peaks[i].freq, peaks[i].amp);
+        for (uint8_t i = 0; i < nPeaks; i++) {
+      Serial.printf("P,%.3f,%.5f\n", peaks[i].freq, peaks[i].amp);
     }
 
     // Timing: fft_us = calculation only, total_us = everything up to here (FFT + sleeps + peaks + printing).
     // total_us must stay well below one block's recording time (FFT_SAMPLES / SAMPLING_FREQ = 2.56 s = 2,560,000 us) from original recordings,
     // otherwise the next block arrives while vReal[] is still busy and is dropped.
     const uint32_t totalUs = micros() - tStart;
-    Serial.printf("T,%lu,%lu,%lu\n", (unsigned long)fftUs, (unsigned long)totalUs);
+    Serial.printf("T,%lu,%lu\n", (unsigned long)fftUs, (unsigned long)totalUs);
 
     fftBusy = false;                          // vReal[] is free again; the sampling task may hand over the next block
     blocksDone = block;
@@ -326,8 +326,8 @@ void setup() {
   if (blocksTarget < 1) blocksTarget = 1;
 
   // Stack sizes are in bytes. Priorities: sampling 4 > fft 2 (priority levels)
-  xTaskCreate(fftTask,      "fft",      6144, NULL, 2, &fftTaskHandle);       // created first: the sampling task needs its handle
-  xTaskCreate(samplingTask, "sampling", 3072, NULL, 4, &samplingTaskHandle);  // sleeps until measurePeaks() is called
+  xTaskCreate(fftTask,      "fft",      8192, NULL, 2, &fftTaskHandle);       // created first: the sampling task needs its handle
+  xTaskCreate(samplingTask, "sampling", 4096, NULL, 4, &samplingTaskHandle);  // sleeps until measurePeaks() is called
 }
 
 // Example of how to use measurePeaks()
