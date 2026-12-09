@@ -53,6 +53,10 @@ void firmware_setup(void) {
     int first = self_wing_nr*devices_per_wing;
     int end = self_wing_nr*devices_per_wing+devices_per_wing-1;
     is_gateway = radio_begin(devices, DEVICE_COUNT, &devices[first], devices_per_wing);
+    delay(5000);
+    usb_printf(is_gateway? "True" : "False");
+    usb_printf("%i", self);
+    usb_printf("%i", self_wing_nr);
     if (!is_gateway) beginVibrationSensor();
 }
 
