@@ -7,7 +7,7 @@ from threading import Thread
 from Database.database_specification import app, db
 from Database.database_functions import *
 
-
+PORT = "/dev/ttyACM0"
 
 def parse_gateway_line(line):
     '''Gets Data from the gateway, Parses it(to convert raw data to usable format) and returns a dictionary with the parsed values, or None if the line is invalid.'''
@@ -39,7 +39,7 @@ def main():
     ''''Main function. sets up queue and serial connection. places received readings into the database.'''
 
     readings = queue.Queue()
-    connection = serial.Serial("/dev/ttyACM0", 115200, timeout=1) #opens serial connection. serial port, communication speed, timeout.
+    connection = serial.Serial(PORT, 115200, timeout=1) #opens serial connection. serial port, communication speed, timeout.
     receiver_thread = Thread(target=receive_readings, args=(connection, readings), daemon=True) #runs receive_readings function in a separate thread, with 2 input args. does not wait for thread to finish
     with app.app_context(): #uses app context for database operations
        db.create_all()#creates all tables defined in the database models if they don't exist
