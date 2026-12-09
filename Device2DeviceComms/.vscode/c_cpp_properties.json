@@ -10,11 +10,13 @@
             "includePath": [
                 "C:/Users/nesbi/Documents/GitHub/P3/Device2DeviceComms/include",
                 "C:/Users/nesbi/Documents/GitHub/P3/Device2DeviceComms/src",
+                "C:/Users/nesbi/.platformio/packages/framework-arduinoespressif32/libraries/Wire/src",
                 "C:/Users/nesbi/Documents/GitHub/P3/Device2DeviceComms/lib/D2SComms",
                 "C:/Users/nesbi/Documents/GitHub/P3/Device2DeviceComms/lib/D2DComms",
                 "C:/Users/nesbi/.platformio/packages/framework-arduinoespressif32/libraries/WiFi/src",
                 "C:/Users/nesbi/.platformio/packages/framework-arduinoespressif32/libraries/Network/src",
                 "C:/Users/nesbi/.platformio/packages/framework-arduinoespressif32/libraries/ESP_NOW/src",
+                "C:/Users/nesbi/Documents/GitHub/P3/Device2DeviceComms/.pio/libdeps/beetle_esp32c6_0/arduinoFFT/src",
                 "C:/Users/nesbi/.platformio/packages/framework-arduinoespressif32/cores/esp32",
                 "C:/Users/nesbi/.platformio/packages/framework-arduinoespressif32-esp32c6-libs/qio_qspi/include",
                 "C:/Users/nesbi/.platformio/packages/framework-arduinoespressif32-esp32c6-libs/include/newlib/platform_include",
@@ -384,7 +386,6 @@
                 "C:/Users/nesbi/.platformio/packages/framework-arduinoespressif32/libraries/Update/src",
                 "C:/Users/nesbi/.platformio/packages/framework-arduinoespressif32/libraries/WebServer/src",
                 "C:/Users/nesbi/.platformio/packages/framework-arduinoespressif32/libraries/WiFiProv/src",
-                "C:/Users/nesbi/.platformio/packages/framework-arduinoespressif32/libraries/Wire/src",
                 "C:/Users/nesbi/.platformio/packages/framework-arduinoespressif32/libraries/Zigbee/src",
                 ""
             ],
@@ -393,11 +394,13 @@
                 "path": [
                     "C:/Users/nesbi/Documents/GitHub/P3/Device2DeviceComms/include",
                     "C:/Users/nesbi/Documents/GitHub/P3/Device2DeviceComms/src",
+                    "C:/Users/nesbi/.platformio/packages/framework-arduinoespressif32/libraries/Wire/src",
                     "C:/Users/nesbi/Documents/GitHub/P3/Device2DeviceComms/lib/D2SComms",
                     "C:/Users/nesbi/Documents/GitHub/P3/Device2DeviceComms/lib/D2DComms",
                     "C:/Users/nesbi/.platformio/packages/framework-arduinoespressif32/libraries/WiFi/src",
                     "C:/Users/nesbi/.platformio/packages/framework-arduinoespressif32/libraries/Network/src",
                     "C:/Users/nesbi/.platformio/packages/framework-arduinoespressif32/libraries/ESP_NOW/src",
+                    "C:/Users/nesbi/Documents/GitHub/P3/Device2DeviceComms/.pio/libdeps/beetle_esp32c6_0/arduinoFFT/src",
                     "C:/Users/nesbi/.platformio/packages/framework-arduinoespressif32/cores/esp32",
                     "C:/Users/nesbi/.platformio/packages/framework-arduinoespressif32-esp32c6-libs/qio_qspi/include",
                     "C:/Users/nesbi/.platformio/packages/framework-arduinoespressif32-esp32c6-libs/include/newlib/platform_include",
@@ -767,7 +770,6 @@
                     "C:/Users/nesbi/.platformio/packages/framework-arduinoespressif32/libraries/Update/src",
                     "C:/Users/nesbi/.platformio/packages/framework-arduinoespressif32/libraries/WebServer/src",
                     "C:/Users/nesbi/.platformio/packages/framework-arduinoespressif32/libraries/WiFiProv/src",
-                    "C:/Users/nesbi/.platformio/packages/framework-arduinoespressif32/libraries/Wire/src",
                     "C:/Users/nesbi/.platformio/packages/framework-arduinoespressif32/libraries/Zigbee/src",
                     ""
                 ]
