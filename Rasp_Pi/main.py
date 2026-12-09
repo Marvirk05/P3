@@ -54,9 +54,9 @@ def main():
             if sensor is None:
                 print("Sensor with ESP ID", reading["esp_id"], "not found in the database.")
                 continue
-            saved_peaks = add_peak(sensor.id, reading["frequency"], reading["amplitude"])
+            saved_peaks = add_peak(sensor, reading["frequency"], reading["amplitude"])
             print(saved_peaks.id)
-            latest_readings = get_peaks(sensor.id, amount=1)
+            latest_readings = get_peaks(sensor, amount=1)
             print(latest_readings)
 
 

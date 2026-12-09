@@ -32,10 +32,10 @@ def add_sensor(blade_id: int, esp_id: int):
 def get_sensor_by_esp_id(esp_id: int):
     return db.session.execute(db.select(Device).filter_by(esp_id = esp_id)).scalar_one_or_none()
 
-def add_measurement(sensor_id: int, accel_x: float, accel_y: float, accel_z: float, timestamp: datetime | None = None):
+def add_measurement(esp_id: int, accel_x: float, accel_y: float, accel_z: float, timestamp: datetime | None = None):
     measurement = Measurement(
         timestamp=timestamp or datetime.now(),
-        sensor_id=sensor_id,
+        esp_id=esp_id,
         accel_x=accel_x,
         accel_y=accel_y,
         accel_z=accel_z
@@ -45,20 +45,20 @@ def add_measurement(sensor_id: int, accel_x: float, accel_y: float, accel_z: flo
     commit()
     return measurement
 
-def add_multiple_measurements(sensor_id: int, measurements: list[dict]):
+def add_multiple_measurements(esp_id: int, measurements: list[dict]):
     """Requires that each entry in 'measurements' is a dictionary with the keys 'timestamp', 'accel_x', 'accel_y', 'accel_z'
     """
     # Kan være den skal laves lidt om så den fungerer bedre sammen med 'add_measurement'
     # Evt. skal den laves så den selv tilføjer timestamps
     
-    db.session.add_all(Measurement(sensor_id=sensor_id, **measurement) for measurement in measurements)
+    db.session.add_all(Measurement(esp_id=esp_id, **measurement) for measurement in measurements)
     commit()
     return
 
-def add_sine_parameters(sensor_id: int, amplitude: float, angular_frequency: float, phase: float, k: float, timestamp: datetime | None = None):
+def add_sine_parameters(esp_id: int, amplitude: float, angular_frequency: float, phase: float, k: float, timestamp: datetime | None = None):
     sample = SineParameter(
         timestamp=timestamp or datetime.now(),
-        sensor_id=sensor_id,
+        esp_id=esp_id,
         amplitude=amplitude,
         angular_frequency=angular_frequency,
         phase=phase,
@@ -69,10 +69,10 @@ def add_sine_parameters(sensor_id: int, amplitude: float, angular_frequency: flo
     commit()
     return sample
 
-def add_peak(sensor_id: int, frequency: float, amplitude: float, timestamp: datetime | None = None):
+def add_peak(esp_id: int, frequency: float, amplitude: float, timestamp: datetime | None = None):
     sample = Peak(
         timestamp = timestamp or datetime.now(),
-        sensor_id=sensor_id,
+        esp_id=esp_id,
         frequency=frequency,
         amplitude=amplitude
     )
@@ -81,10 +81,10 @@ def add_peak(sensor_id: int, frequency: float, amplitude: float, timestamp: date
     commit()
     return sample
 
-def add_battery_reading(sensor_id: int, percent: float, voltage: float, timestamp: datetime | None = None):
+def add_battery_reading(esp_id: int, percent: float, voltage: float, timestamp: datetime | None = None):
     reading = BatteryPercentage(
         timestamp=timestamp or datetime.now(),
-        sensor_id=sensor_id,
+        esp_id=esp_id,
         battery=percent,
         # voltage=voltage
     )
@@ -93,10 +93,10 @@ def add_battery_reading(sensor_id: int, percent: float, voltage: float, timestam
     commit()
     return reading
 
-def add_error(sensor_id: int, error: str, error_description: str, timestamp: datetime | None = None):
+def add_error(esp_id: int, error: str, error_description: str, timestamp: datetime | None = None):
     entry = Error(
         timestamp=timestamp or datetime.now(),
-        sensor_id=sensor_id,
+        esp_id=esp_id,
         error=error,
         error_description=error_description
     )
@@ -117,7 +117,7 @@ def add_event(blade_id: int, blade_status: str, timestamp: datetime | None = Non
     commit()
     return entry
 
-def get_measurements(sensor_id: int, start: datetime | None = None, end: datetime | None = None, limit: int | None = 1000):
+def get_measurements(esp_id: int, start: datetime | None = None, end: datetime | None = None, limit: int | None = 1000):
     """Returns measurements in a given time interval 
     
     If end & start == None, timeinterval is the last hour. If end == None, picks datetime.now()
@@ -130,7 +130,7 @@ def get_measurements(sensor_id: int, start: datetime | None = None, end: datetim
     
     query = (
         sql.select(Measurement.timestamp, Measurement.accel_x, Measurement.accel_y, Measurement.accel_z)
-        .where(Measurement.sensor_id == sensor_id)
+        .where(Measurement.esp_id == esp_id)
         .where(Measurement.timestamp >= start)
         .where(Measurement.timestamp < end)
         .order_by(Measurement.timestamp)
@@ -139,7 +139,7 @@ def get_measurements(sensor_id: int, start: datetime | None = None, end: datetim
 
     return db.session.execute(query).all() # Kan tilføje .scalars() for at få hvert element for sig, og altså ikke i en tuple
 
-def get_sine_parameters(sensor_id: int, start: datetime | None = None, end: datetime | None = None, limit: int | None = 1000):
+def get_sine_parameters(esp_id: int, start: datetime | None = None, end: datetime | None = None, limit: int | None = 1000):
     """Returns a tuple of sine parameters in a given time interval
 
     If end & start == None, timeinterval is the last hour. If end == None, picks datetime.now()
@@ -152,7 +152,7 @@ def get_sine_parameters(sensor_id: int, start: datetime | None = None, end: date
 
     query = (
         sql.select(SineParameter.timestamp, SineParameter.amplitude, SineParameter.angular_frequency, SineParameter.phase, SineParameter.k)
-        .where(SineParameter.sensor_id == sensor_id)
+        .where(SineParameter.esp_id == esp_id)
         .where(SineParameter.timestamp >= start)
         .where(SineParameter.timestamp < end)
         .order_by(SineParameter.timestamp.desc)
@@ -161,12 +161,12 @@ def get_sine_parameters(sensor_id: int, start: datetime | None = None, end: date
 
     return db.session.execute(query).all()
 
-def get_peaks(sensor_id: int, amount: int):
+def get_peaks(esp_id: int, amount: int):
     """Returns a given number of peaks (amount) from latest data, sorted from oldest to most recent
     """
     query = (
-        sql.select(Peak.sensor_id, Peak.frequency, Peak.amplitude)
-        .where(Peak.sensor_id == sensor_id)
+        sql.select(Peak.esp_id, Peak.frequency, Peak.amplitude)
+        .where(Peak.esp_id == esp_id)
         .order_by(Peak.id.desc)
         .limit(amount)
     )
@@ -175,20 +175,20 @@ def get_peaks(sensor_id: int, amount: int):
 
     return result[::-1]
 
-def get_latest_measurement(sensor_id: int): # Timestamp giver år, måned, dag, time, min, sek, ms (skal måske laves lidt pænere)
+def get_latest_measurement(esp_id: int): # Timestamp giver år, måned, dag, time, min, sek, ms (skal måske laves lidt pænere)
     query = (
         sql.select(Measurement.timestamp, Measurement.accel_x, Measurement.accel_y, Measurement.accel_z) 
-        .where(Measurement.sensor_id == sensor_id)
+        .where(Measurement.esp_id == esp_id)
         .order_by(Measurement.timestamp.desc())
         .limit(1)
     )
 
     return db.session.execute(query).first()
 
-def get_latest_battery(sensor_id: int):
+def get_latest_battery(esp_id: int):
     query = (
         sql.select(BatteryPercentage.timestamp, BatteryPercentage.battery)
-        .where(BatteryPercentage.sensor_id == sensor_id)
+        .where(BatteryPercentage.esp_id == esp_id)
         .order_by(BatteryPercentage.timestamp.desc())
         .limit(1)
     )
@@ -202,23 +202,23 @@ def find_low_battery(threshold: float, max_age: timedelta | None = None):
     max_age: If given, only readings newer than this are considered. Sensors without a reading in that period are left out.
     """
     
-    latest_query = sql.select(BatteryPercentage.sensor_id, sql.func.max(BatteryPercentage.timestamp).label('latest'))
+    latest_query = sql.select(BatteryPercentage.esp_id, sql.func.max(BatteryPercentage.timestamp).label('latest'))
 
     if max_age is not None:
         latest_query = latest_query.where(BatteryPercentage.timestamp >= datetime.now() - max_age)
     
-    latest = latest_query.group_by(BatteryPercentage.sensor_id).subquery()
+    latest = latest_query.group_by(BatteryPercentage.esp_id).subquery()
 
     query = (
-        sql.select(BatteryPercentage.sensor_id, BatteryPercentage.battery, BatteryPercentage.timestamp)
-        .join(latest, sql.and_(BatteryPercentage.sensor_id == latest.c.sensor_id, BatteryPercentage.timestamp == latest.c.latest,))
+        sql.select(BatteryPercentage.esp_id, BatteryPercentage.battery, BatteryPercentage.timestamp)
+        .join(latest, sql.and_(BatteryPercentage.esp_id == latest.c.sensor_id, BatteryPercentage.timestamp == latest.c.latest,))
         .where(BatteryPercentage.battery <= threshold)
         .order_by(BatteryPercentage.battery)
     )
 
     return db.session.execute(query).all()
 
-def get_errors(sensor_id: int, start: datetime | None = None, end: datetime | None = None):
+def get_errors(esp_id: int, start: datetime | None = None, end: datetime | None = None):
     """Returns errors in a given time period (last 24 hours if empty)
     """
     
@@ -229,7 +229,7 @@ def get_errors(sensor_id: int, start: datetime | None = None, end: datetime | No
 
     query = (
         sql.select(Error.error, Error.error_description)
-        .where(Error.sensor_id == sensor_id)
+        .where(Error.esp_id == esp_id)
         .where(Error.timestamp >= start)
         .where(Error.timestamp < end)
         .order_by(Error.timestamp)
