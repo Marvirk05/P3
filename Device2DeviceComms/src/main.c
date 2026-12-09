@@ -42,7 +42,7 @@ static void start_watchdog(void) {
 void firmware_setup(void) {
     start_watchdog();
     int self = station_index(devices, DEVICE_COUNT);
-    const int devices_per_wing = 4;
+    const int devices_per_wing = 4; // count including server
     int self_wing_nr = self/devices_per_wing; // integer division should round down
     if (self < 0) {
         usb_printf("Add this station MAC to the wing list.\n");
@@ -52,7 +52,7 @@ void firmware_setup(void) {
     // The next gateway address marks the start of another wing.
     int first = self_wing_nr*devices_per_wing;
     int end = self_wing_nr*devices_per_wing+devices_per_wing-1;
-    is_gateway = radio_begin(devices, DEVICE_COUNT, &devices[first], end - first);
+    is_gateway = radio_begin(devices, DEVICE_COUNT, &devices[first], devices_per_wing);
     if (!is_gateway) beginVibrationSensor();
 }
 
