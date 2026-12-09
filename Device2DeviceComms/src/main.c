@@ -42,14 +42,16 @@ static void start_watchdog(void) {
 void firmware_setup(void) {
     start_watchdog();
     int self = station_index(devices, DEVICE_COUNT);
+    const int devices_per_wing = 4;
+    int self_wing_nr = self/devices_per_wing; // integer division should round down
     if (self < 0) {
         usb_printf("Add this station MAC to the wing list.\n");
         while (true) delay(1000);
     }
 
     // The next gateway address marks the start of another wing.
-    int first = self;
-    int end = self + 1;
+    int first = self_wing_nr*devices_per_wing;
+    int end = self_wing_nr*devices_per_wing+devices_per_wing-1;
     while (memcmp(devices[first], devices[0], 6) != 0) --first;
     while (end < DEVICE_COUNT && memcmp(devices[end], devices[0], 6) != 0) ++end;
     is_gateway = radio_begin(devices, DEVICE_COUNT, &devices[first], end - first);
