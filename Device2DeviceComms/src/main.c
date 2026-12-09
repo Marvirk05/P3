@@ -52,8 +52,6 @@ void firmware_setup(void) {
     // The next gateway address marks the start of another wing.
     int first = self_wing_nr*devices_per_wing;
     int end = self_wing_nr*devices_per_wing+devices_per_wing-1;
-    while (memcmp(devices[first], devices[0], 6) != 0) --first;
-    while (end < DEVICE_COUNT && memcmp(devices[end], devices[0], 6) != 0) ++end;
     is_gateway = radio_begin(devices, DEVICE_COUNT, &devices[first], end - first);
     if (!is_gateway) beginVibrationSensor();
 }
