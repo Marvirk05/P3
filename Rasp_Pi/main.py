@@ -6,7 +6,7 @@ from threading import Thread
 from Database.database_specification import app, db
 from Database.database_functions import *
 
-PORT = "/dev/ttyACM0"
+PORT = "/dev/ttyUSB0"
 
 def parse_gateway_line(line):
     '''Gets Data from the gateway, Parses it(to convert raw data to usable format) and returns a dictionary with the parsed values, or None if the line is invalid.
