@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta
 import sqlalchemy as sql
 from sqlalchemy.exc import SQLAlchemyError
-from database_specification import BatteryPercentage, Blade, Error, Event, Measurement, Device, SineParameter, Peak, db
+from Database.database_specification import BatteryPercentage, Blade, Error, Event, Measurement, Device, SineParameter, Peak, db
 
 def commit():
     try:
