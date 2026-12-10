@@ -56,3 +56,7 @@ def main():
 
     except KeyboardInterrupt:
         print('\nReceiver stopped.')
+
+if __name__ == '__main__':
+    main()
+    
