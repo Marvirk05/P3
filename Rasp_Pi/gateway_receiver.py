@@ -41,13 +41,6 @@ def receive_readings(connection: serial.Serial):
         print(measurement)
 
 def main():
-    receiver_thread = Thread(target=receive_readings, args=connection, daemon=True)
-
-    with app.app_context():
-        db.create_all()
-
-    receiver_thread.start()
-    
     try:
         with serial.Serial(
             port=PORT, # COMX på Windows
