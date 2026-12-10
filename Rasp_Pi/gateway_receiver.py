@@ -1,8 +1,9 @@
 import serial
+from threading import Thread
+
+from Database.database_specification import app, db
 
 PORT = '/dev/ttyUSB0'
-
-print('Waiting for measurements...')
 
 def parse_measurement(values):
     if len(values) != 9 or values[0] != 'M':
@@ -40,6 +41,13 @@ def receive_readings(connection: serial.Serial):
         print(measurement)
 
 def main():
+    receiver_thread = Thread(target=receive_readings, args=connection, daemon=True)
+
+    with app.app_context():
+        db.create_all()
+
+    receiver_thread.start()
+    
     try:
         with serial.Serial(
             port=PORT, # COMX på Windows
@@ -59,4 +67,3 @@ def main():
 
 if __name__ == '__main__':
     main()
-    
