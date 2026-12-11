@@ -70,6 +70,7 @@ static uint8_t battery_percent(void) {
 }
 
 static void run_sensor(void) {
+    const unsigned long cycle_start = millis();
     Peak peak;
     usb_printf("Recording vibration\n");
     if (measurePeaks(&peak, 1) == 0) {
@@ -82,7 +83,7 @@ static void run_sensor(void) {
     uint32_t measured_at = (uint32_t)now.tv_sec * 1000U + now.tv_usec / 1000;
 
     // Relay neighbours' packets while we hold our own peak until the end of the cycle.
-    while (millis() < SEND_AT_MS) {
+    while (millis() - cycle_start < SEND_AT_MS) {
         radio_sendall();
         ESP_ERROR_CHECK(esp_task_wdt_reset());
         delay(50);
@@ -97,13 +98,14 @@ static void run_sensor(void) {
     for (;;) {
         if (!queued) queued = radio_add_to_queue(&measurement);
         radio_sendall();
-        if (millis() >= AWAKE_MS && radio_prepare_for_sleep()) break;
+        if (millis() - cycle_start >= AWAKE_MS) break;
         ESP_ERROR_CHECK(esp_task_wdt_reset());
         delay(50);
     }
     if (!queued) usb_printf("Radio queue full, skipped this capture\n");
-    ESP_ERROR_CHECK(esp_sleep_enable_timer_wakeup(SLEEP_US));
-    esp_deep_sleep_start();
+    // Keep the radio awake between measurements for the multi-hop test.
+    // ESP_ERROR_CHECK(esp_sleep_enable_timer_wakeup(SLEEP_US));
+    // esp_deep_sleep_start();
 }
 
 void firmware_loop(void) {
