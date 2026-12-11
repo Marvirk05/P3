@@ -1,73 +1,123 @@
-from os import read
-import queue
-import serial
-from threading import Thread
+import serial, time
+from sqlalchemy.exc import SQLAlchemyError
 
+from Database.database_specification import app, db, Blade, Device
+from Database.database_functions import commit, get_device_by_esp_id, add_peak, add_device, add_blade, add_battery_reading
 
-from Database.database_specification import app, db
-from Database.database_functions import *
+PORT = '/dev/ttyUSB0'
+BAUD_RATE = 115200
 
+def parse_measurement(values):
+    if len(values) != 9 or values[0] != 'M':
+        return None
 
+    try:
+        return {
+        'device_nr': int(values[1]),
+        'time': int(values[2]),
+        'frequency': float(values[3]),
+        'amplitude': float(values[4]),
+        'battery': int(values[5]),
+        'mac': values[6],
+        'packet_seq': int(values[7]),
+        'packet_index': int(values[8])
+        }
 
-def parse_gateway_line(line):
-    '''Gets Data from the gateway, Parses it(to convert raw data to usable format) and returns a dictionary with the parsed values, or None if the line is invalid.'''
-    fields = line.strip().split(',') #removes whitespaces and splits by comma
-    if len(fields) == 9:
-        if fields[0] == "M": #each measurement should start with "M"
-            try:
-                return {
-                    "esp_id": int(fields[1]),
-                    "frequency": float(fields[3]),
-                    "amplitude": float(fields[4])
-                }
-            except ValueError:
-                return None
-    return None
+    except ValueError:
+        return None
 
+def store_measurement(measurement: dict):
+    with app.app_context():
+        device: Device = get_device_by_esp_id(measurement['device_nr'])
+        
+        if device is None:
+            print(f"Unknown device {measurement['device_nr']}\nMeasurement not stored.")
+            return
 
-def receive_readings(connection, readings):
-    '''Receives readings from the gateway via the given connection and puts the parsed readings into the readings queue.'''
+        if device.mac_address is None:
+            device.mac_address = measurement['mac']
+            commit()
+            print(f'Registered MAC {device.mac_address} for ESP {device.esp_id}')
+
+        elif device.mac_address.lower() != measurement['mac'].lower():
+            print(f'MAC mismatch for ESP {device.esp_id}: '
+                  f'Expected {device.mac_address}, receiver {measurement['mac']}')
+            return
+
+        add_peak(device.esp_id, measurement['frequency'], measurement['amplitude'], measurement['mac'], measurement['time'])
+        add_battery_reading(device.esp_id, measurement['battery'])
+        print(f'Stored: device_nr: {measurement['device_nr']}, '
+              f'Frequency: {measurement["frequency"]} Hz, '
+              f'Amplitude: {measurement["amplitude"]} g, '
+              f'Battery: {measurement["battery"]} %')
+
+def handle_line(line: str):
+    if not line.startswith('M,'):
+        # if line:
+        #     print(f'gateway: {line}') # Giver fejl, hvis den er startet midt i en måling (kan kommenteres ud, eller ses bort fra)
+        return
+
+    values = line.split(',')
+    measurement = parse_measurement(values)
+    
+    if measurement is None:
+        print(f'Invalid measurement line: {line!r}')
+        return
+
+    try:
+        store_measurement(measurement)
+    except SQLAlchemyError as e:
+        print(f'Database error: {e}')
+
+def receive_readings(connection: serial.Serial):
     while True:
-        raw_line = connection.readline() #asks the gateway for a new line of data and stores it
-        decoded_line = raw_line.decode('utf-8', errors='replace') #decodes raw bytes to text, utf-8 encoding, replaces errors with �
-        parsed = parse_gateway_line(decoded_line) #calls parse function with decoded line
-        if parsed:
-            readings.put(parsed)#adds parsed reading to queue
+        raw = connection.readline()
 
+        # print(f'RAW: {raw!r}') # for testing
+        
+        if not raw.endswith(b'\n'):
+            continue
+
+        line = raw.decode('utf-8', errors='replace').strip()
+
+        if not line.startswith('M,'):
+            continue
+
+        handle_line(line)
+
+def initialize_database():
+    with app.app_context():
+        db.create_all()
+
+        blade = Blade.query.order_by(Blade.id.asc()).first()
+
+        if blade is None:
+            add_blade()
+            blade = Blade.query.order_by(Blade.id.asc()).first()
+
+        for esp_id in (1, 2, 3):
+            device = get_device_by_esp_id(esp_id)
+
+            if device is None:
+                add_device(blade.id, esp_id)
+                print(f'Created device: ESP {esp_id}')
+            else:
+                print(f'Device already exists: ESP {esp_id}')
 
 def main():
-    ''''Main function. sets up queue and serial connection. places received readings into the database.'''
+    initialize_database()
 
-    readings = queue.Queue()
-    connection = serial.Serial("/dev/ttyACM0", 115200, timeout=1) #opens serial connection. serial port, communication speed, timeout.
-    receiver_thread = Thread(target=receive_readings, args=(connection, readings), daemon=True) #runs receive_readings function in a separate thread, with 2 input args. does not wait for thread to finish
-    with app.app_context(): #uses app context for database operations
-       db.create_all()#creates all tables defined in the database models if they don't exist
-    receiver_thread.start() 
-    
     while True:
-        
-        reading = readings.get() #gets readin from queue when ready
-        print_readings(reading["frequency"], reading["amplitude"])
-        with app.app_context():
-            sensor = get_sensor_by_esp_id(reading["esp_id"])
-            if sensor is None:
-                print("Sensor with ESP ID", reading["esp_id"], "not found in the database.")
-                continue
-            saved_peaks = add_peak(sensor.id, reading["frequency"], reading["amplitude"])
-            print(saved_peaks.id)
-            latest_readings = get_peaks(sensor.id, amount=1)
-            print(latest_readings)
+        try:
+            with serial.Serial(PORT, BAUD_RATE, exclusive=True, timeout=1) as ser: # exclusive=True virker kun på linux (giver fejl på windows)
+                ser.reset_input_buffer()
+                receive_readings(ser)
+        except serial.SerialException as e:
+            print(f'Serial error: {e}. Retrying in 5 seconds.')
+            time.sleep(5)
 
-
-
-
-def print_readings(frequency, amplitude):
-    print("Frequency:", frequency, "Hz")
-    print("Amplitude:", amplitude, "g")
-
-
-
-
-if __name__ == "__main__":
-    main()
+if __name__ == '__main__':
+    try:
+        main()
+    except KeyboardInterrupt:
+        print('\nReceiver stopped.')
