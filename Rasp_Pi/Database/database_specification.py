@@ -16,7 +16,7 @@ app.config['SQLALCHEMY_DATABASE_URI'] = f'sqlite:///{DB_PATH}'
 db = SQLAlchemy(app)
 
 
-# Defining tables(classes), their columns and relationships 
+# Tabeller der ikke bruges er kommenteret ud | Error og Event bruges ikke endnu 
 
 class Blade(db.Model):
     __tablename__ = 'blades'
@@ -29,30 +29,31 @@ class Device(db.Model):
 
     esp_id = sql.Column(sql.Integer, primary_key=True, nullable=False)
     blade_id = sql.Column(sql.Integer, sql.ForeignKey('blades.id'), nullable=False)
+    mac_address = sql.Column(sql.String(17), unique=True, nullable=True)
     blade = db.relationship('Blade', back_populates='devices')
 
-class Measurement(db.Model):
-    __tablename__ = 'measurements'
+# class Measurement(db.Model):
+#     __tablename__ = 'measurements'
 
-    id = sql.Column(sql.Integer, primary_key=True)
-    timestamp = sql.Column(sql.DateTime, default=datetime.now, nullable=False, index=True)
-    esp_id = sql.Column(sql.Integer, sql.ForeignKey('devices.esp_id'), nullable=False, index=True)
-    accel_x = sql.Column(sql.Float)
-    accel_y = sql.Column(sql.Float)
-    accel_z = sql.Column(sql.Float)
+#     id = sql.Column(sql.Integer, primary_key=True)
+#     timestamp = sql.Column(sql.DateTime, default=datetime.now, nullable=False, index=True)
+#     esp_id = sql.Column(sql.Integer, sql.ForeignKey('devices.esp_id'), nullable=False, index=True)
+#     accel_x = sql.Column(sql.Float)
+#     accel_y = sql.Column(sql.Float)
+#     accel_z = sql.Column(sql.Float)
 
-class SineParameter(db.Model):
-    __tablename__ = 'sine_parameters'
+# class SineParameter(db.Model):
+#     __tablename__ = 'sine_parameters'
 
-    id = sql.Column(sql.Integer, primary_key=True)
-    timestamp = sql.Column(sql.DateTime, default=datetime.now, nullable=False, index=True)
-    esp_id = sql.Column(sql.Integer, sql.ForeignKey('devices.esp_id'), nullable=False, index=True)
-    amplitude = sql.Column(sql.Float, nullable=False)
-    angular_frequency = sql.Column(sql.Float, nullable=False)
-    phase = sql.Column(sql.Float, nullable=False, default=0.0)
-    k = sql.Column(sql.Float, nullable=False, default=0.0)
-    # sample_rate = sql.Column(sql.Float)
-    # sample_size = sql.Column(sql.Integer)
+#     id = sql.Column(sql.Integer, primary_key=True)
+#     timestamp = sql.Column(sql.DateTime, default=datetime.now, nullable=False, index=True)
+#     esp_id = sql.Column(sql.Integer, sql.ForeignKey('devices.esp_id'), nullable=False, index=True)
+#     amplitude = sql.Column(sql.Float, nullable=False)
+#     angular_frequency = sql.Column(sql.Float, nullable=False)
+#     phase = sql.Column(sql.Float, nullable=False, default=0.0)
+#     k = sql.Column(sql.Float, nullable=False, default=0.0)
+#     # sample_rate = sql.Column(sql.Float)
+#     # sample_size = sql.Column(sql.Integer)
 
 class Peak(db.Model):
     __tablename__ = 'peaks'
