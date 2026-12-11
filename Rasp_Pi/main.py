@@ -8,19 +8,27 @@ PORT = '/dev/ttyUSB0'
 BAUD_RATE = 115200
 
 def parse_measurement(values):
-    if len(values) != 9 or values[0] != 'M':
+    if len(values) != 11 or values[0] != 'M':
         return None
 
     try:
         return {
         'device_nr': int(values[1]),
         'time': int(values[2]),
-        'frequency': float(values[3]),
-        'amplitude': float(values[4]),
-        'battery': int(values[5]),
-        'mac': values[6],
-        'packet_seq': int(values[7]),
-        'packet_index': int(values[8])
+        'peaks': [
+            {
+                'frequency': float(values[3]),
+                'amplitude': float(values[4])
+            },
+            {
+                'frequency': float(values[5]),
+                'amplitude': float(values[6])
+            }
+        ],
+        'battery': int(values[7]),
+        'mac': values[8],
+        'packet_seq': int(values[9]),
+        'packet_index': int(values[10])
         }
 
     except ValueError:
@@ -44,12 +52,18 @@ def store_measurement(measurement: dict):
                   f'Expected {device.mac_address}, receiver {measurement['mac']}')
             return
 
-        add_peak(device.esp_id, measurement['frequency'], measurement['amplitude'], measurement['mac'], measurement['time'])
+        for peak in measurement['peaks']:
+            add_peak(device.esp_id, peak['frequency'], peak['amplitude'], measurement['mac'], measurement['time'])
+        
         add_battery_reading(device.esp_id, measurement['battery'])
-        print(f'Stored: device_nr: {measurement['device_nr']}, '
-              f'Frequency: {measurement["frequency"]} Hz, '
-              f'Amplitude: {measurement["amplitude"]} g, '
-              f'Battery: {measurement["battery"]} %')
+        
+        for i, peak in enumerate(measurement['peaks'], start=1):
+            print(f"Stored: device_nr: {measurement['device_nr']}, "
+                f"Peak {i}:"
+                f"Frequency: {peak['frequency']} Hz, "
+                f"Amplitude: {peak['amplitude']} g, "
+                f"Battery: {measurement['battery']} %"
+            )
 
 def handle_line(line: str):
     if not line.startswith('M,'):
@@ -110,6 +124,7 @@ def main():
     while True:
         try:
             with serial.Serial(PORT, BAUD_RATE, exclusive=True, timeout=1) as ser: # exclusive=True virker kun på linux (giver fejl på windows)
+                time.sleep(0.5)
                 ser.reset_input_buffer()
                 receive_readings(ser)
         except serial.SerialException as e:
