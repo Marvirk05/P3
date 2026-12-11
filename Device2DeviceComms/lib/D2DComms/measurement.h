@@ -1,10 +1,16 @@
 #pragma once
 #include <stdint.h>
 
+#define PEAKS_PER_MEASUREMENT 2
+
+typedef struct Peak {
+    float freq;  // Hz
+    float amp;   // g
+} Peak;
+
 typedef struct __attribute__((packed)) {
     uint32_t time; // Timestamp in the sender's units. main.c uses milliseconds.
-    float frequency;
-    float amplitude;
+    Peak peaks[PEAKS_PER_MEASUREMENT];
     uint8_t battery_percent;
     uint8_t device_nr;
 } Measurement;
