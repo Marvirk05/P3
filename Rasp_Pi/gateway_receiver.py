@@ -5,6 +5,27 @@ from Database.database_specification import app, db
 
 PORT = '/dev/ttyUSB0'
 
+ser = serial.Serial(
+    port=PORT, # COMX på Windows
+    baudrate=115200,
+    timeout=1
+)
+
+def receive_readings(connection: serial.Serial):
+    line = connection.readline().decode('utf-8').strip()
+
+    if not line:
+        return
+
+    values = line.split(',')
+    measurement = parse_measurement(values)
+
+    if measurement is None:
+        print('Invalid data')
+        return
+
+    print(measurement)
+
 def parse_measurement(values):
     if len(values) != 9 or values[0] != 'M':
         return None
@@ -24,39 +45,9 @@ def parse_measurement(values):
     except ValueError:
         return None
 
-def receive_readings(connection: serial.Serial):
-    while True:
-        line = connection.readline().decode('utf-8').strip()
-
-        if not line:
-            continue
-
-        values = line.split(',')
-        measurement = parse_measurement(values)
-
-        if measurement is None:
-            print('Invalid data')
-            continue
-
-        print(measurement)
-
 def main():
-    try:
-        with serial.Serial(
-            port=PORT, # COMX på Windows
-            baudrate=115200,
-            timeout=1
-        ) as connection:
-
-            print('Waiting for measurements...')
-
-            receive_readings(connection)
-
-    except serial.SerialException as e:
-        print(f'Serial connection error: {e}')
-
-    except KeyboardInterrupt:
-        print('\nReceiver stopped.')
+    while True:
+        receive_readings(ser)
 
 if __name__ == '__main__':
     main()
