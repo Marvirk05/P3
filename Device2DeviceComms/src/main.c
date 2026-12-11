@@ -71,11 +71,16 @@ static uint8_t battery_percent(void) {
 
 static void run_sensor(void) {
     const unsigned long cycle_start = millis();
-    Peak peak;
+    bool queued = false;
+    Peak peaks[PEAKS_PER_MEASUREMENT];
     usb_printf("Recording vibration\n");
-    if (measurePeaks(&peak, 1) == 0) {
-        peak.freq = 0;
-        peak.amp = 0;
+    if (measurePeaks(&peaks, PEAKS_PER_MEASUREMENT) == 0) {
+        for(int i = 0; i < PEAKS_PER_MEASUREMENT; i++) {
+            peaks[i].amp = 0;
+            peaks[i].freq = 0;
+        }
+        queued = true; // to avoid sending packet if measurePeaks fails
+        usb_printf("Warning: Measurement failed");
     }
 
     struct timeval now;
@@ -90,11 +95,11 @@ static void run_sensor(void) {
     }
 
     Measurement measurement;
-    radio_create_measurement(peak.freq, peak.amp, measured_at, battery_percent(), &measurement);
-    usb_printf("Sensor %u at %lu ms: %.3f Hz, %.5f g, battery %u\n",
-               measurement.device_nr, (unsigned long)measured_at, peak.freq, peak.amp, measurement.battery_percent);
+    radio_create_measurement(peaks, measured_at, battery_percent(), &measurement);
+    usb_printf("Sensor %u at %lu ms: battery %u\n",
+               measurement.device_nr, (unsigned long)measured_at, measurement.battery_percent);
 
-    bool queued = false;
+    
     for (;;) {
         if (!queued) queued = radio_add_to_queue(&measurement);
         radio_sendall();
