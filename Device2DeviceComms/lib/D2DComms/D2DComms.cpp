@@ -277,8 +277,16 @@ void print_mac(const uint8_t *mac, bool line_end) {
     if (line_end) {Serial.print('\n');}
 }
 
+void print_peak(const Peak &p) {
+    Serial.printf("{frequency: %f Hz, amplitude: %f g}", p.freq, p.amp);
+}
+
 void print_measurement(const Measurement &p) {
-    Serial.printf("(time: %10lu, frequency: %f Hz, amplitude: %f g,  battery_percent: %u, device_nr: %u)", p.time, p.frequency, p.amplitude, p.battery_percent, p.device_nr);
+    Serial.printf("(time: %10lu, peaks: ", p.time);
+    for(int i = 0; i < PEAKS_PER_MEASUREMENT; i++) {
+        print_peak(p.peaks[i]); 
+    }
+    Serial.printf(", battery_percent: %u, device_nr: %u)",  p.battery_percent, p.device_nr);
 }
 
 void print_packet(const MeasurementPacket &p) {
