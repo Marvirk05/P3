@@ -61,8 +61,8 @@ void send_measurement_to_pi(const ReceivedMeasurement *received) {
     // Bench format for gateway_receiver.py until the team's USB function is ready.
     const Measurement &m = received->measurement;
     const uint8_t *mac = received->source_mac;
-    Serial.printf("M,%u,%lu,%.3f,%.5f,%u,%02x%02x%02x%02x%02x%02x,%lu,%u\n", m.device_nr, (unsigned long)m.time,
-                  m.frequency, m.amplitude, m.battery_percent,
+    Serial.printf("M,%u,%lu,%.3f,%.5f,%.3f,%.5f,%u,%02x%02x%02x%02x%02x%02x,%lu,%u\n", m.device_nr, (unsigned long)m.time,
+                  m.peaks[0].freq, m.peaks[0].amp,m.peaks[1].freq, m.peaks[1].amp, m.battery_percent,
                   mac[0], mac[1], mac[2], mac[3], mac[4], mac[5],
                   (unsigned long)received->packet_seq, received->packet_index);
 }
