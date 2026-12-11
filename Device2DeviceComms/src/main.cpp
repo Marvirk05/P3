@@ -74,7 +74,7 @@ static void run_sensor(void) {
     bool queued = false;
     Peak peaks[PEAKS_PER_MEASUREMENT];
     usb_printf("Recording vibration\n");
-    if (measurePeaks(&peaks, PEAKS_PER_MEASUREMENT) == 0) {
+    if (measurePeaks(peaks, PEAKS_PER_MEASUREMENT) == 0) {
         for(int i = 0; i < PEAKS_PER_MEASUREMENT; i++) {
             peaks[i].amp = 0;
             peaks[i].freq = 0;
