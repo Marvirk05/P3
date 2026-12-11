@@ -17,7 +17,7 @@ def add_blade():
     commit()
     return blade
 
-def add_sensor(blade_id: int, esp_id: int):
+def add_device(blade_id: int, esp_id: int):
     if db.session.get(Blade, blade_id) is None:
         raise ValueError(f'Blade {blade_id} does not exist!')
     sensor = Device(
@@ -29,7 +29,7 @@ def add_sensor(blade_id: int, esp_id: int):
     commit()
     return sensor
 
-def get_sensor_by_esp_id(esp_id: int):
+def get_device_by_esp_id(esp_id: int):
     return db.session.execute(db.select(Device).filter_by(esp_id = esp_id)).scalar_one_or_none()
 
 def add_measurement(esp_id: int, accel_x: float, accel_y: float, accel_z: float, timestamp: datetime | None = None):
@@ -69,12 +69,14 @@ def add_sine_parameters(esp_id: int, amplitude: float, angular_frequency: float,
     commit()
     return sample
 
-def add_peak(esp_id: int, frequency: float, amplitude: float, timestamp: datetime | None = None):
+def add_peak(esp_id: int, frequency: float, amplitude: float, source_mac: str, source_time: int, timestamp: datetime | None = None):
     sample = Peak(
         timestamp = timestamp or datetime.now(),
         esp_id=esp_id,
         frequency=frequency,
-        amplitude=amplitude
+        amplitude=amplitude,
+        source_mac=source_mac,
+        sensor_ms=source_time
     )
 
     db.session.add(sample)
