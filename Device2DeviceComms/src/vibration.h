@@ -1,10 +1,6 @@
 #pragma once
 #include <stdint.h>
-
-typedef struct Peak {
-    float freq;  // Hz
-    float amp;   // g
-} Peak;
+#include "measurement.h"
 
 #ifdef __cplusplus
 extern "C" {

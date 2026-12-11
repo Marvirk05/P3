@@ -342,10 +342,9 @@ bool DeviceToDeviceComms::create_measurement_packet(const Measurement& measureme
     return true;
 }
 
-void create_measurement(const float frequency, const float amplitude, const uint32_t timestamp, const uint8_t battery_percent, void* output) {
+void create_measurement(const Peak (&peaks)[PEAKS_PER_MEASUREMENT], const uint32_t timestamp, const uint8_t battery_percent, void* output) {
     Measurement* output_ptr = (Measurement*)output;
-    output_ptr->frequency = frequency;
-    output_ptr->amplitude = amplitude;
+    memcpy(output_ptr->peaks,peaks,PEAKS_PER_MEASUREMENT*sizeof(peaks));
     output_ptr->time = timestamp;
     output_ptr->device_nr = DeviceToDeviceComms::get_device_nr();
     output_ptr->battery_percent = battery_percent;
