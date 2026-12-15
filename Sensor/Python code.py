@@ -104,9 +104,9 @@ def run(ser, out_path, rate):
 
 def main():
     parser = argparse.ArgumentParser(description="Log every ADXL345 sample to CSV")
-    parser.add_argument("--port", default="COM3", help="serial port, e.g. COM3")
+    parser.add_argument("--port", default="COM5", help="serial port, e.g. COM3")
     parser.add_argument("--baud", type=int, default=921600, help="baud rate (must match the sketch)")
-    parser.add_argument("--rate", type=float, default=800.0, help="sensor data rate in Hz, used for the time column")
+    parser.add_argument("--rate", type=float, default=400.0, help="sensor data rate in Hz, used for the time column")
     default_name = datetime.now().strftime("adxl345_fifo_%Y%m%d_%H%M%S.csv")
     parser.add_argument("--out", default=default_name, help="output CSV file")
     args = parser.parse_args()

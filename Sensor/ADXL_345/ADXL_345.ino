@@ -130,8 +130,12 @@ void loop() {
   if (millis() - lastReport >= 1000) {
     Serial.print("Samples/s: ");
     Serial.print(sampleCount);
+    Serial.print("  | X: ");
+    Serial.print(x * SCALE_G_PER_LSB, 2);
+    Serial.print(" g  Y: ");
+    Serial.print(y * SCALE_G_PER_LSB, 2);
     Serial.print(" g  Z: ");
-    Serial.print(z * SCALE_G_PER_LSB, 4);
+    Serial.print(z * SCALE_G_PER_LSB, 2);
     Serial.print(" g");
     Serial.print("  | Overruns: ");
     Serial.println(overruns);
