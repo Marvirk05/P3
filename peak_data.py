@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 
 # (FFT block length at 400 Hz, maximum reported peaks). Match acquisition at training and inference.
-FFT_PROFILES = {"bench": (1024, 10), "pi": (8192, 1)}
+FFT_PROFILES = {"bench": (1024, 10), "pi": (8192, 2)}
 RAW_RANGES = {400: 16, 800: 2, 3200: 16}  # Sample rate to g range for the group's raw recordings
 MIN_AMPLITUDE = 0.002  # g
 MAX_FREQUENCY = 100    # Hz
@@ -90,7 +90,13 @@ def serial_peaks(lines):
 def select_peaks(peaks, profile):
     """Select the same physical features for files and incoming receiver measurements."""
     usable = []
-    for frequency, amplitude in peaks:
+    for peak in peaks:
+        if isinstance(peak, dict):
+            frequency, amplitude = peak["frequency"], peak["amplitude"]
+        else:
+            frequency, amplitude = peak
+        if (frequency, amplitude) == (0, 0):
+            continue  # Empty peak slot.
         if not math.isfinite(frequency) or not math.isfinite(amplitude) or frequency <= 0 or amplitude < 0:
             raise ValueError("A peak has an invalid frequency (Hz) or amplitude (g).")
         if frequency <= MAX_FREQUENCY and amplitude >= MIN_AMPLITUDE:

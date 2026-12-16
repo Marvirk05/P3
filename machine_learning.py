@@ -17,11 +17,12 @@ ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
 RESULTS = ROOT / "resultater"
 POSITIONS = ("rod", "midt", "ende")
+PI_THRESHOLD = 0.51  # Shared cutoff for the two-peak beam test.
 TEST_FOLDERS = {"with bolt": "test/with bolt", "loose bolt": "loose bolt", "no bolt": "no bolt"}
 
 
 def score_release(baseline, position, peaks):
-    """For a Pi reading, pass [(frequency_hz, amplitude_g)] and its sensor position."""
+    """Score the Pi's two strongest usable peaks and keep the higher anomaly score."""
     if position not in baseline["models"]:
         raise ValueError(f"No tight-bolt baseline for {position}.")
     peaks = select_peaks(peaks, baseline["profile"])
@@ -69,13 +70,13 @@ def train(data=DATA, results=RESULTS, profile="bench", false_alarm_hours=None, c
         model = IsolationForest(random_state=42, contamination="auto")
         model.fit(peaks)
         baseline["models"][position] = model
-        baseline["thresholds"][position] = -float(model.offset_)
+        baseline["thresholds"][position] = PI_THRESHOLD if profile == "pi" else -float(model.offset_)
         print(f"{position}: fitted {len(files)} tight-bolt recording(s), {len(peaks)} selected peaks.")
     if not baseline["models"]:
         raise ValueError(f"No position recordings found in {data / 'with bolt'}.")
 
     if false_alarm_hours is None:
-        print("Using the provisional Isolation Forest cutoff; no false-alarm interval has been calibrated.")
+        print("Using the provisional threshold; no false-alarm interval has been calibrated.")
     else:
         calibrate_thresholds(baseline, data)
     results.mkdir(parents=True, exist_ok=True)

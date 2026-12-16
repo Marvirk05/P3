@@ -124,6 +124,39 @@ class PiDetectorTests(unittest.TestCase):
         self.assertIsNone(metrics["observed_hours_between_FP"])
         self.assertIsNone(metrics["scenario_hours_between_FP"])
 
+    def test_pi_uses_the_higher_score_from_the_two_strongest_peaks(self):
+        from machine_learning import train, score_release
+        for i in range(10):
+            path = self.recording("with bolt", f"midt_{i}", 3, 0.4 + i / 1000)
+            with path.open("a") as out:
+                out.write(f"P,18,{0.04 + i / 10000}\n")
+        baseline = train(self.data, self.results, "pi")
+        model = baseline["models"]["midt"]
+        self.assertEqual(model.max_samples_, 20)
+        self.assertEqual(baseline["thresholds"]["midt"], 0.51)
+        peaks = [{"frequency": 18, "amplitude": 0.25},
+                 {"frequency": 3, "amplitude": 0.405}]
+        result = score_release(baseline, "midt", peaks)
+        self.assertEqual(result["peaks"], 2)
+        self.assertEqual(result["most_unusual_hz"], 18)
+        self.assertAlmostEqual(result["score"], max(-model.score_samples([[3, 0.405], [18, 0.25]])))
+        self.assertEqual(score_release(baseline, "midt", peaks + [(60, 0.01)]), result)
+        self.assertEqual(score_release(baseline, "midt", [(3, 0.405), (0, 0)])["peaks"], 1)
+        with self.assertRaisesRegex(ValueError, "No usable peaks"):
+            score_release(baseline, "midt", [(0, 0), (0, 0)])
+
+    def test_pi_flags_only_scores_above_the_cutoff(self):
+        from unittest.mock import Mock
+        from machine_learning import PI_THRESHOLD, score_release
+        model = Mock()
+        baseline = {"profile": "pi", "models": {"midt": model},
+                    "thresholds": {"midt": PI_THRESHOLD}}
+        for score, expected in [(0.505, "like baseline"), (0.51, "like baseline"),
+                                (0.511, "unusual")]:
+            model.score_samples.return_value = -np.array([0.48, score])
+            result = score_release(baseline, "midt", [(3, 0.4), (18, 0.25)])
+            self.assertEqual(result["verdict"], expected)
+
     def test_secondary_peak_can_flag_a_release_with_unchanged_dominant_frequency(self):
         from sklearn.ensemble import IsolationForest
         from machine_learning import score_release
